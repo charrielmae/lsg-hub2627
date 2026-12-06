@@ -10,7 +10,7 @@
       "college_id": "11111111-1111-4111-8111-111111111111",
       "is_active": true,
       "created_at": "2026-08-15T08:00:00.000Z",
-      "password_hash": "scrypt:295cb3949d552ed9b50e646daf2a819e:73572e85d774ac25ad1b01f0b79a3fc8f0b0117b654365f302b3c7f2d26b7b07b2b452d2c8fb8f84df07b22820237e782665c7277d75bbd9087cf8868b1d6e5f"
+      "password_hash": "scrypt:b4bb6886cd5b1199bf5951d2131132e0:7daba130907518fb4ff8a22f33bfa88691ba11f5b508fc62af5319eb0668e34b5aae3882551179fb3bc72a23edccedcb7ea98cab1ab58dd920adceb7e430d057"
     },
     {
       "id": "6b11430c-9d20-4504-818e-f6ccda7643c2",
@@ -22,7 +22,7 @@
       "college_id": "11111111-1111-4111-8111-111111111111",
       "is_active": true,
       "created_at": "2026-08-16T08:00:00.000Z",
-      "password_hash": "scrypt:99885b7007fc444dc2f4e1be8a06522e:ce55c40e04461ea2bfca6ae5104d08695e505247c905bc5d0ba83d998246a5a0eceb0c095142d64a13e79311d001c28a893064ba750eb164b9e4cda739bae423"
+      "password_hash": "scrypt:6cf89d32412f0bada6ec38bea4d7e5b4:6c7c2edb87dd431077d60db19919f4f3fb1fb7325a96361864826ceb4bd3aa33f1a98051c5a04785d3d3910c985e4439d172bed92ffd3ba4ab89f60c88b4946e"
     },
     {
       "id": "ab1905c7-06af-4ea9-8513-f11e36955495",
@@ -34,7 +34,7 @@
       "college_id": "11111111-1111-4111-8111-111111111111",
       "is_active": true,
       "created_at": "2026-08-16T08:30:00.000Z",
-      "password_hash": "scrypt:b6445925fa605069f01d1a6341ec8dd0:1ad9694c672981ccbd51c941a182889ba57badbd9b858f0456f58994999e09fa03ccae608d2139987acd48ee82b2719c17b0e9514f575dc3aae57f541c442935"
+      "password_hash": "scrypt:655bf7a54a8587fa3ce82ef87f295375:a68c637b5445ca64f80fed382026b303331a4cdb7687804566924437cc93540b44533dc3f62e50ced724fcfede879365489cbdff83ed3266a8e4a461ea4c01cc"
     },
     {
       "id": "00000000-0000-4000-8000-000000000002",
@@ -82,30 +82,6 @@
       "college_id": "11111111-1111-4111-8111-111111111111",
       "is_active": true,
       "created_at": "2026-11-27T16:48:54.858Z",
-      "password_hash": null
-    },
-    {
-      "id": "4e8b2e17-cbcb-4b34-89e8-e9bb4f909771",
-      "google_id": null,
-      "email": "221-01550@carsu.edu.ph",
-      "username": "221-01550",
-      "full_name": "Abuso, Hannah Bianca C.",
-      "role": "STUDENT",
-      "college_id": "11111111-1111-4111-8111-111111111111",
-      "is_active": true,
-      "created_at": "2026-11-28T08:44:21.529Z",
-      "password_hash": null
-    },
-    {
-      "id": "04f48ad9-6286-4883-a985-a67cb475cd78",
-      "google_id": "google-demo-joem.mendez@carsu.edu.ph",
-      "email": "joem.mendez@carsu.edu.ph",
-      "username": "joem.mendez",
-      "full_name": "joem.mendez",
-      "role": "STUDENT",
-      "college_id": "11111111-1111-4111-8111-111111111111",
-      "is_active": true,
-      "created_at": "2026-12-04T08:59:08.409Z",
       "password_hash": null
     }
   ],
@@ -198,34 +174,6 @@
       "id": "bde6dbb2-3e77-467c-bdbb-cd8f3ee5b068",
       "user_id": "08c9f2eb-8911-475a-81aa-2fbde36cb1a1",
       "student_no": "221-01231",
-      "contact_no": null,
-      "region_code": "160000000",
-      "region_name": "Caraga Region (Region XIII)",
-      "province_code": "160200000",
-      "province_name": "Agusan del Norte",
-      "city_code": "8600",
-      "city_name": "Butuan City",
-      "barangay_code": "160202003",
-      "barangay_name": "Ampayon"
-    },
-    {
-      "id": "63beb42d-704c-454f-8c89-e43ab3a0dcd7",
-      "user_id": "4e8b2e17-cbcb-4b34-89e8-e9bb4f909771",
-      "student_no": "221-01550",
-      "contact_no": null,
-      "region_code": "160000000",
-      "region_name": "Caraga Region (Region XIII)",
-      "province_code": "160200000",
-      "province_name": "Agusan del Norte",
-      "city_code": "8600",
-      "city_name": "Butuan City",
-      "barangay_code": "160202003",
-      "barangay_name": "Ampayon"
-    },
-    {
-      "id": "15ccda9e-b1d6-4267-ba9c-cf087fb9d9d4",
-      "user_id": "04f48ad9-6286-4883-a985-a67cb475cd78",
-      "student_no": null,
       "contact_no": null,
       "region_code": "160000000",
       "region_name": "Caraga Region (Region XIII)",
@@ -455,15 +403,6 @@
       "remarks": "Designated via BSIT (4th Year) orientation masterlist.",
       "verified_by": "00000000-0000-4000-8000-000000000001",
       "applied_at": "2026-11-27T16:48:54.859Z"
-    },
-    {
-      "id": "ee9ecc3b-c868-41bd-ab8a-0ac03306a162",
-      "user_id": "4e8b2e17-cbcb-4b34-89e8-e9bb4f909771",
-      "organization_id": "33333333-3333-4333-8333-333333333303",
-      "status": "APPROVED",
-      "remarks": "Designated via BSCS (2nd Year) orientation masterlist.",
-      "verified_by": "00000000-0000-4000-8000-000000000001",
-      "applied_at": "2026-11-28T08:44:21.530Z"
     }
   ],
   "membershipFiles": [
@@ -476,15 +415,6 @@
     }
   ],
   "clearances": [
-    {
-      "id": "6052a74a-627f-4fcf-be23-dba3c3948956",
-      "user_id": "04f48ad9-6286-4883-a985-a67cb475cd78",
-      "college_id": "11111111-1111-4111-8111-111111111111",
-      "semester": "1st Semester AY 2026-2027",
-      "status": "CLEARED",
-      "issued_by": "00000000-0000-4000-8000-000000000001",
-      "issued_at": "2026-12-04T08:59:08.747Z"
-    },
     {
       "id": "cccccccc-cccc-4ccc-8ccc-cccccccccc01",
       "user_id": "00000000-0000-4000-8000-000000000001",
@@ -499,7 +429,7 @@
       "user_id": "00000000-0000-4000-8000-000000000002",
       "college_id": "11111111-1111-4111-8111-111111111111",
       "semester": "1st Semester AY 2026-2027",
-      "status": "CLEARED",
+      "status": "PENDING",
       "issued_by": "00000000-0000-4000-8000-000000000001",
       "issued_at": "2026-11-20T09:00:00.000Z"
     },
@@ -511,56 +441,6 @@
       "status": "HOLD",
       "issued_by": "00000000-0000-4000-8000-000000000001",
       "issued_at": "2026-11-24T15:00:00.000Z"
-    }
-  ],
-  "clearanceEvents": [
-    {
-      "id": "eeeeeeee-eeee-4eee-8eee-eeeeeeeeee01",
-      "college_id": "11111111-1111-4111-8111-111111111111",
-      "organization_id": "33333333-3333-4333-8333-333333333300",
-      "title": "CCIS 1st General Assembly — AY 2026-2027",
-      "description": "Mandatory college-wide general assembly attendance & constituent registration check.",
-      "event_date": "2026-09-18",
-      "semester": "1st Semester AY 2026-2027",
-      "default_status": "CLEARED",
-      "is_active": true,
-      "created_by": "00000000-0000-4000-8000-000000000001",
-      "created_at": "2026-09-18T08:00:00.000Z"
-    },
-    {
-      "id": "eeeeeeee-eeee-4eee-8eee-eeeeeeeeee02",
-      "college_id": "11111111-1111-4111-8111-111111111111",
-      "organization_id": "33333333-3333-4333-8333-333333333300",
-      "title": "Tuklas.exe — CCIS Tech Discovery & Onboarding",
-      "description": "College orientation and program society onboarding activity.",
-      "event_date": "2026-11-26",
-      "semester": "1st Semester AY 2026-2027",
-      "default_status": "CLEARED",
-      "is_active": true,
-      "created_by": "00000000-0000-4000-8000-000000000001",
-      "created_at": "2026-11-26T08:00:00.000Z"
-    }
-  ],
-  "eventClearances": [
-    {
-      "id": "ffffffff-ffff-4fff-8fff-ffffffffff01",
-      "event_id": "eeeeeeee-eeee-4eee-8eee-eeeeeeeeee01",
-      "user_id": "00000000-0000-4000-8000-000000000002",
-      "student_no": "261-01458",
-      "status": "CLEARED",
-      "remarks": "Verified attendance sheet signature.",
-      "updated_by": "00000000-0000-4000-8000-000000000001",
-      "updated_at": "2026-11-20T09:00:00.000Z"
-    },
-    {
-      "id": "ffffffff-ffff-4fff-8fff-ffffffffff02",
-      "event_id": "eeeeeeee-eeee-4eee-8eee-eeeeeeeeee01",
-      "user_id": "00000000-0000-4000-8000-000000000003",
-      "student_no": "261-02974",
-      "status": "BLOCKED",
-      "remarks": "Missed afternoon attendance roll call — submit excuse slip or complete council requirement.",
-      "updated_by": "00000000-0000-4000-8000-000000000001",
-      "updated_at": "2026-11-24T15:00:00.000Z"
     }
   ]
 }
