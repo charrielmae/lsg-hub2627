@@ -1,4 +1,10 @@
-import { IsNotEmpty, IsString, MinLength } from 'class-validator';
+import {
+  IsIn,
+  IsNotEmpty,
+  IsOptional,
+  IsString,
+  MinLength,
+} from 'class-validator';
 
 export class LoginDto {
   @IsString()
@@ -30,4 +36,17 @@ export class StudentLoginDto {
   @IsString()
   @IsNotEmpty({ message: 'Please enter the CAPTCHA code' })
   captchaAnswer: string;
+}
+
+export class GoogleLoginDto {
+  @IsIn(['student', 'officer'])
+  portal: 'student' | 'officer';
+
+  @IsString()
+  @IsNotEmpty({ message: 'Supabase Google OAuth access token is required' })
+  supabaseAccessToken: string;
+
+  @IsOptional()
+  @IsString()
+  supabaseUrl?: string;
 }

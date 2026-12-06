@@ -3,22 +3,27 @@ import {
   Controller,
   Delete,
   Get,
+  MessageEvent,
   Param,
   Patch,
   Post,
   Query,
   Req,
+  Sse,
   UseGuards,
 } from '@nestjs/common';
+import { interval, map, merge, Observable } from 'rxjs';
 import { AuthGuard } from '../auth/guards/auth.guard';
 import {
   ApplyMembershipDto,
   AssignOfficerDto,
   CheckoutPaymentDto,
   CreateAnnouncementDto,
+  CreateClearanceEventDto,
   CreateFeeItemDto,
   CreateOrganizationDto,
   CreateRequirementDto,
+  SetEventClearanceDto,
   UpdateMembershipStatusDto,
   UpdateStudentProfileDto,
   UpsertClearanceDto,
@@ -34,6 +39,21 @@ export class HubController {
   @Get('snapshot')
   getSnapshot(@Req() req: { user: AuthenticatedUser }) {
     return this.hubService.getSnapshot(req.user);
+  }
+
+  @Sse('stream')
+  streamUpdates(): Observable<MessageEvent> {
+    const heartbeats$ = interval(25000).pipe(
+      map(() => ({
+        data: { type: 'ping', ts: Date.now() },
+      })),
+    );
+    const updates$ = this.hubService.updates$.pipe(
+      map((evt) => ({
+        data: evt,
+      })),
+    );
+    return merge(updates$, heartbeats$);
   }
 
   @Get('students')
@@ -143,6 +163,52 @@ export class HubController {
     @Body() dto: UpsertClearanceDto,
   ) {
     return this.hubService.upsertClearance(req.user, dto);
+  }
+
+  @Post('clearance-events')
+  createClearanceEvent(
+    @Req() req: { user: AuthenticatedUser },
+    @Body() dto: CreateClearanceEventDto,
+  ) {
+    return this.hubService.createClearanceEvent(req.user, dto);
+  }
+
+  @Delete('clearance-events/:id')
+  deleteClearanceEvent(
+    @Req() req: { user: AuthenticatedUser },
+    @Param('id') id: string,
+  ) {
+    return this.hubService.deleteClearanceEvent(req.user, id);
+  }
+
+  @Get('clearance-events/:id/roster')
+  listEventClearanceRoster(
+    @Req() req: { user: AuthenticatedUser },
+    @Param('id') eventId: string,
+    @Query('program') program?: string,
+    @Query('year') year?: string,
+    @Query('status') status?: string,
+    @Query('search') search?: string,
+    @Query('page') page?: string,
+    @Query('limit') limit?: string,
+  ) {
+    return this.hubService.listEventClearanceRoster(req.user, eventId, {
+      program,
+      year,
+      status,
+      search,
+      page: page ? Number(page) : 1,
+      limit: limit ? Number(limit) : 25,
+    });
+  }
+
+  @Post('clearance-events/:id/students')
+  setStudentEventClearance(
+    @Req() req: { user: AuthenticatedUser },
+    @Param('id') eventId: string,
+    @Body() dto: SetEventClearanceDto,
+  ) {
+    return this.hubService.setStudentEventClearance(req.user, eventId, dto);
   }
 
   @Patch('profile')

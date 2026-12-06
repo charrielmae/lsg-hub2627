@@ -6,20 +6,25 @@ import {
   ArrowRight,
   Building2,
   ClipboardCheck,
+  Code2,
   CreditCard,
   GraduationCap,
   LayoutDashboard,
   LogOut,
   Megaphone,
+  Network,
   RefreshCw,
+  Scale,
   Shield,
   ShieldCheck,
+  Sparkles,
   UserCircle2,
   Users,
 } from "lucide-react";
 import { CcislsgCrest } from "@/components/ccislsg-crest";
 import { AnnouncementsTab } from "@/components/dashboard/announcements-tab";
 import { ClearancesTab } from "@/components/dashboard/clearances-tab";
+import { RecentEventsShowcase } from "@/components/dashboard/recent-events-showcase";
 import { FinanceTab } from "@/components/dashboard/finance-tab";
 import { MembershipsTab } from "@/components/dashboard/memberships-tab";
 import { OrganizationsTab } from "@/components/dashboard/organizations-tab";
@@ -43,8 +48,11 @@ import {
   formatRoleLabel,
   HubSnapshot,
   isStaffUser,
+  resolveEffectiveClearance,
+  subscribeToHubRealtime,
   UserProfile,
 } from "@/lib/auth-api";
+import { supabaseClient } from "@/lib/supabase";
 
 type DashboardTab =
   | "overview"
@@ -116,6 +124,7 @@ export default function DashboardPage() {
   );
   const [loading, setLoading] = React.useState(true);
   const [refreshing, setRefreshing] = React.useState(false);
+  const [realtimeTick, setRealtimeTick] = React.useState(0);
 
   const loadSnapshot = React.useCallback(async () => {
     setRefreshing(true);
@@ -127,32 +136,73 @@ export default function DashboardPage() {
     }
   }, []);
 
-  // Automatically sync Admin <-> Student changes in real time (on tab focus & every 5s)
+  // Real-time Admin <-> Student synchronization via SSE stream, BroadcastChannel, Supabase Realtime & fast fallback poll
   React.useEffect(() => {
     if (!user) return;
+    let active = true;
 
-    const silentSync = async () => {
-      if (document.visibilityState !== "visible") return;
+    const silentSync = async (bumpTick = false) => {
       try {
         const data = await fetchHubSnapshot();
+        if (!active) return;
         setSnapshot(data);
+        if (bumpTick) {
+          setRealtimeTick((t) => t + 1);
+        }
       } catch {
         // Ignore transient background poll errors
       }
     };
 
+    const unsubscribeStream = subscribeToHubRealtime(() => {
+      void silentSync(true);
+    });
+
+    const supaChannel = supabaseClient
+      ? supabaseClient
+          .channel("ccislsg-realtime-clearances")
+          .on(
+            "postgres_changes",
+            { event: "*", schema: "public", table: "clearances" },
+            () => void silentSync(true)
+          )
+          .on(
+            "postgres_changes",
+            { event: "*", schema: "public", table: "clearance_events" },
+            () => void silentSync(true)
+          )
+          .on(
+            "postgres_changes",
+            { event: "*", schema: "public", table: "event_clearances" },
+            () => void silentSync(true)
+          )
+          .subscribe()
+      : null;
+
+    const handleFocus = () => {
+      void silentSync(true);
+    };
     const handleVisibility = () => {
-      if (document.visibilityState === "visible") {
-        void silentSync();
+      if (!document.hidden) {
+        void silentSync(true);
       }
     };
 
-    window.addEventListener("focus", silentSync);
+    window.addEventListener("focus", handleFocus);
     document.addEventListener("visibilitychange", handleVisibility);
-    const intervalId = window.setInterval(silentSync, 5000);
+    const intervalId = window.setInterval(() => {
+      if (!document.hidden) {
+        void silentSync(false);
+      }
+    }, 2500);
 
     return () => {
-      window.removeEventListener("focus", silentSync);
+      active = false;
+      unsubscribeStream();
+      if (supaChannel && supabaseClient) {
+        void supabaseClient.removeChannel(supaChannel);
+      }
+      window.removeEventListener("focus", handleFocus);
       document.removeEventListener("visibilitychange", handleVisibility);
       window.clearInterval(intervalId);
     };
@@ -214,6 +264,18 @@ export default function DashboardPage() {
     .toUpperCase();
 
   const myClearance = snapshot.clearances.find((c) => c.user_id === user.id);
+  const myEvents = snapshot.clearanceEvents || [];
+  const myBlockedEventsCount = myEvents.filter(
+    (ev) => ev.myStatus === "BLOCKED"
+  ).length;
+  const myClearedEventsCount = myEvents.filter(
+    (ev) => ev.myStatus === "CLEARED"
+  ).length;
+  const overviewClearanceLabel = resolveEffectiveClearance({
+    recordStatus: myClearance?.status,
+    blockedEventsCount: myBlockedEventsCount,
+    totalEventsCount: myEvents.length,
+  });
   const myPaidTotal = snapshot.payments
     .filter((p) => p.user_id === user.id && p.status === "PAID")
     .reduce((acc, p) => acc + p.amount_centavos, 0);
@@ -440,17 +502,32 @@ export default function DashboardPage() {
                   <CardHeader className="pb-2">
                     <CardDescription>CLEARANCE STATUS</CardDescription>
                     <CardTitle className="flex items-center justify-between text-2xl">
-                      <span>{myClearance?.status || "PENDING"}</span>
+                      <span
+                        className={
+                          overviewClearanceLabel === "BLOCKED"
+                            ? "text-red-700"
+                            : ""
+                        }
+                      >
+                        {overviewClearanceLabel}
+                      </span>
                       <ShieldCheck className="h-5 w-5 text-ccis-orange" />
                     </CardTitle>
                   </CardHeader>
                   <CardContent>
                     <p className="font-subtext text-xs text-ccis-espresso">
-                      1st Semester AY 2026–2027
+                      {myEvents.length > 0
+                        ? `${myClearedEventsCount} cleared • ${myBlockedEventsCount} blocked event${
+                            myBlockedEventsCount === 1 ? "" : "s"
+                          }`
+                        : "1st Semester AY 2026–2027"}
                     </p>
                   </CardContent>
                 </Card>
               </section>
+
+              {/* Recent Events Showcase (Sangka 2026 Cover + Fading Gallery) */}
+              <RecentEventsShowcase />
 
               {/* Recent Announcements + Quick Actions */}
               <div className="grid grid-cols-1 gap-6 lg:grid-cols-12">
@@ -497,51 +574,131 @@ export default function DashboardPage() {
                   </CardContent>
                 </Card>
 
-                <Card className="bg-ccis-paper lg:col-span-5">
-                  <CardHeader className="pb-3">
-                    <CardDescription>CONSTITUENT WORKFLOWS</CardDescription>
-                    <CardTitle className="text-lg">Quick Module Jump</CardTitle>
-                  </CardHeader>
-                  <CardContent className="space-y-2.5">
-                    <Button
-                      type="button"
-                      variant="outline"
-                      className="w-full justify-between"
-                      onClick={() => setActiveTab("memberships")}
-                    >
-                      <span>Submit Organization Membership</span>
-                      <ArrowRight className="h-4 w-4 text-ccis-orange" />
-                    </Button>
-                    <Button
-                      type="button"
-                      variant="outline"
-                      className="w-full justify-between"
-                      onClick={() => setActiveTab("finance")}
-                    >
-                      <span>Pay Council Fees &amp; View Receipts</span>
-                      <ArrowRight className="h-4 w-4 text-ccis-orange" />
-                    </Button>
-                    <Button
-                      type="button"
-                      variant="outline"
-                      className="w-full justify-between"
-                      onClick={() => setActiveTab("clearances")}
-                    >
-                      <span>Check / Sign Semester Clearance</span>
-                      <ArrowRight className="h-4 w-4 text-ccis-orange" />
-                    </Button>
-                    <Button
-                      type="button"
-                      variant="outline"
-                      className="w-full justify-between"
-                      onClick={() => setActiveTab("profile")}
-                    >
-                      <span>Update PSGC Address &amp; Student No.</span>
-                      <ArrowRight className="h-4 w-4 text-ccis-orange" />
-                    </Button>
-                  </CardContent>
+                <Card className="flex flex-col justify-between bg-ccis-paper lg:col-span-5">
+                  <div>
+                    <CardHeader className="pb-3">
+                      <CardDescription>CCISLSG CORE AGENDA</CardDescription>
+                      <CardTitle className="text-lg">
+                        Student Government Platforms
+                      </CardTitle>
+                    </CardHeader>
+                    <CardContent className="space-y-2">
+                      {[
+                        "Social Engagement and Empowerment Platform",
+                        "Strategic Synergy & Support Systems",
+                        "Transparent Tech & Digital Governance",
+                        "Academic Proficiency & Peer Volunteerism",
+                        "Responsive Environment & Recognition",
+                      ].map((platform, idx) => (
+                        <div
+                          key={platform}
+                          className="flex cursor-default items-center gap-3 rounded-lg border border-ccis-ink/10 bg-ccis-cream/35 px-3.5 py-2.5 transition-all duration-300 ease-out hover:-translate-y-0.5 hover:border-ccis-ink/30 hover:bg-ccis-paper hover:shadow-[0_12px_24px_-6px_rgba(0,0,0,0.6)]"
+                        >
+                          <span className="font-subtext text-[11px] font-medium text-ccis-orange">
+                            0{idx + 1}
+                          </span>
+                          <span className="font-headline text-xs font-medium text-ccis-ink sm:text-sm">
+                            {platform}
+                          </span>
+                        </div>
+                      ))}
+                    </CardContent>
+                  </div>
+
+                  <div className="mx-6 mb-5 mt-2 border-t border-ccis-ink/10 pt-3.5 text-center">
+                    <p className="font-display text-base italic tracking-wide text-ccis-espresso/85">
+                      &ldquo;Leading with Integrity, Serving with Accountability&rdquo;
+                    </p>
+                  </div>
                 </Card>
               </div>
+
+              {/* Organizational Objectives (Core Mandate) */}
+              <section className="space-y-4 rounded-2xl border border-ccis-ink/15 bg-ccis-paper/90 p-5 shadow-sm sm:p-6">
+                <div className="flex flex-col items-center space-y-2 text-center">
+                  <Badge variant="orange" className="gap-1.5 px-3 py-1">
+                    <Sparkles className="h-3 w-3" />
+                    <span>Core Mandate</span>
+                  </Badge>
+                  <h3 className="font-display text-3xl leading-tight text-ccis-ink sm:text-4xl">
+                    Organizational Objectives
+                  </h3>
+                  <p className="max-w-2xl font-headline text-xs text-ccis-espresso/80 sm:text-sm">
+                    The foundational goals established to guide our governance,
+                    student representation, and community impact.
+                  </p>
+                </div>
+
+                <div className="grid grid-cols-1 gap-4 pt-2 md:grid-cols-2 lg:grid-cols-3">
+                  {[
+                    {
+                      num: "01",
+                      title: "Uphold Rights & Welfare",
+                      description:
+                        "To uphold and protect the rights and welfare of CCIS students.",
+                      icon: ShieldCheck,
+                      iconClass: "bg-ccis-orange/15 text-ccis-orange",
+                    },
+                    {
+                      num: "02",
+                      title: "Student Representation & Link",
+                      description:
+                        "To represent the student body and serve as a link with the administration and the University Student Government.",
+                      icon: Network,
+                      iconClass: "bg-sky-500/15 text-sky-700",
+                    },
+                    {
+                      num: "03",
+                      title: "Accountable Leadership",
+                      description:
+                        "To promote accountable, transparent, and effective student leadership.",
+                      icon: Scale,
+                      iconClass: "bg-emerald-500/15 text-emerald-700",
+                    },
+                    {
+                      num: "04",
+                      title: "Holistic Student Development",
+                      description:
+                        "To implement programs that support students' academic, social, and technological development.",
+                      icon: Code2,
+                      iconClass: "bg-violet-500/15 text-violet-700",
+                    },
+                    {
+                      num: "05",
+                      title: "Unity & Active Engagement",
+                      description:
+                        "To encourage active participation and foster unity among students.",
+                      icon: Users,
+                      iconClass: "bg-amber-500/20 text-amber-800",
+                    },
+                  ].map((obj) => {
+                    const Icon = obj.icon;
+                    return (
+                      <div
+                        key={obj.num}
+                        className="group cursor-default rounded-xl border border-ccis-ink/15 bg-ccis-cream/40 p-5 transition-all duration-300 ease-out hover:-translate-y-1 hover:border-ccis-ink/35 hover:bg-white hover:shadow-[0_18px_36px_-8px_rgba(0,0,0,0.65)]"
+                      >
+                        <div className="flex items-start justify-between gap-3">
+                          <span
+                            className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-lg transition-transform duration-300 group-hover:scale-105 ${obj.iconClass}`}
+                          >
+                            <Icon className="h-4 w-4" />
+                          </span>
+                          <span className="font-subtext text-xs font-medium text-ccis-espresso/55">
+                            {obj.num}
+                          </span>
+                        </div>
+                        <h4 className="mt-4 font-headline text-base font-semibold text-ccis-ink">
+                          {obj.title}
+                        </h4>
+                        <p className="mt-1.5 font-headline text-xs leading-relaxed text-ccis-espresso/85 sm:text-sm">
+                          {obj.description}
+                        </p>
+                      </div>
+                    );
+                  })}
+                </div>
+              </section>
             </div>
           )}
 
@@ -595,9 +752,12 @@ export default function DashboardPage() {
             <ClearancesTab
               currentUserId={user.id}
               clearances={snapshot.clearances}
+              clearanceEvents={snapshot.clearanceEvents || []}
+              organizations={snapshot.organizations}
               colleges={snapshot.colleges}
               directoryUsers={snapshot.directoryUsers}
               isStaff={isStaff}
+              realtimeTick={realtimeTick}
               onRefresh={loadSnapshot}
             />
           )}

@@ -10,7 +10,7 @@ import {
 } from '@nestjs/common';
 import { AuthService, UserProfile } from './auth.service';
 import { CaptchaService } from './captcha.service';
-import { LoginDto, StudentLoginDto } from './dto/login.dto';
+import { GoogleLoginDto, LoginDto, StudentLoginDto } from './dto/login.dto';
 import { AuthGuard } from './guards/auth.guard';
 
 @Controller('auth')
@@ -40,6 +40,12 @@ export class AuthController {
   @HttpCode(HttpStatus.OK)
   async studentLogin(@Body() dto: StudentLoginDto) {
     return this.authService.loginStudentById(dto);
+  }
+
+  @Post('google')
+  @HttpCode(HttpStatus.OK)
+  async googleLogin(@Body() dto: GoogleLoginDto) {
+    return this.authService.loginWithGoogle(dto);
   }
 
   @Get('me')

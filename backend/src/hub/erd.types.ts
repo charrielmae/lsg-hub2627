@@ -18,6 +18,8 @@ export type PaymentStatus = 'PENDING' | 'PAID' | 'FAILED' | 'CANCELLED';
 
 export type ClearanceStatus = 'CLEARED' | 'PENDING' | 'HOLD';
 
+export type EventClearanceStatus = 'CLEARED' | 'BLOCKED';
+
 export interface CollegeRecord {
   id: string;
   code: string;
@@ -139,6 +141,31 @@ export interface ClearanceRecord {
   status: ClearanceStatus;
   issued_by: string;
   issued_at: string;
+}
+
+export interface ClearanceEventRecord {
+  id: string;
+  college_id: string;
+  organization_id: string;
+  title: string;
+  description: string | null;
+  event_date: string | null;
+  semester: string;
+  default_status: EventClearanceStatus;
+  is_active: boolean;
+  created_by: string;
+  created_at: string;
+}
+
+export interface EventClearanceRecord {
+  id: string;
+  event_id: string;
+  user_id: string;
+  student_no: string | null;
+  status: EventClearanceStatus;
+  remarks: string | null;
+  updated_by: string;
+  updated_at: string;
 }
 
 export interface StudentMasterRecord {

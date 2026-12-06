@@ -6,8 +6,10 @@ import { hashPassword } from '../auth/password.util';
 import {
   AnnouncementRecord,
   AuthenticatedUser,
+  ClearanceEventRecord,
   ClearanceRecord,
   CollegeRecord,
+  EventClearanceRecord,
   FeeItemRecord,
   MembershipFileRecord,
   MembershipRecord,
@@ -440,7 +442,7 @@ export class DemoStoreService {
       user_id: STUDENT_USER_ID,
       college_id: CCIS_COLLEGE_ID,
       semester: '1st Semester AY 2026-2027',
-      status: 'PENDING',
+      status: 'CLEARED',
       issued_by: OFFICER_USER_ID,
       issued_at: '2026-11-20T09:00:00.000Z',
     },
@@ -452,6 +454,61 @@ export class DemoStoreService {
       status: 'HOLD',
       issued_by: OFFICER_USER_ID,
       issued_at: '2026-11-24T15:00:00.000Z',
+    },
+  ];
+
+  readonly clearanceEvents: ClearanceEventRecord[] = [
+    {
+      id: 'eeeeeeee-eeee-4eee-8eee-eeeeeeeeee01',
+      college_id: CCIS_COLLEGE_ID,
+      organization_id: CCISLSG_ORG_ID,
+      title: 'CCIS 1st General Assembly — AY 2026-2027',
+      description:
+        'Mandatory college-wide general assembly attendance & constituent registration check.',
+      event_date: '2026-09-18',
+      semester: '1st Semester AY 2026-2027',
+      default_status: 'CLEARED',
+      is_active: true,
+      created_by: OFFICER_USER_ID,
+      created_at: '2026-09-18T08:00:00.000Z',
+    },
+    {
+      id: 'eeeeeeee-eeee-4eee-8eee-eeeeeeeeee02',
+      college_id: CCIS_COLLEGE_ID,
+      organization_id: CCISLSG_ORG_ID,
+      title: 'Tuklas.exe — CCIS Tech Discovery & Onboarding',
+      description:
+        'College orientation and program society onboarding activity.',
+      event_date: '2026-11-26',
+      semester: '1st Semester AY 2026-2027',
+      default_status: 'CLEARED',
+      is_active: true,
+      created_by: OFFICER_USER_ID,
+      created_at: '2026-11-26T08:00:00.000Z',
+    },
+  ];
+
+  readonly eventClearances: EventClearanceRecord[] = [
+    {
+      id: 'ffffffff-ffff-4fff-8fff-ffffffffff01',
+      event_id: 'eeeeeeee-eeee-4eee-8eee-eeeeeeeeee01',
+      user_id: STUDENT_USER_ID,
+      student_no: '261-01458',
+      status: 'CLEARED',
+      remarks: 'Verified attendance sheet signature.',
+      updated_by: OFFICER_USER_ID,
+      updated_at: '2026-11-20T09:00:00.000Z',
+    },
+    {
+      id: 'ffffffff-ffff-4fff-8fff-ffffffffff02',
+      event_id: 'eeeeeeee-eeee-4eee-8eee-eeeeeeeeee01',
+      user_id: STUDENT2_USER_ID,
+      student_no: '261-02974',
+      status: 'BLOCKED',
+      remarks:
+        'Missed afternoon attendance roll call — submit excuse slip or complete council requirement.',
+      updated_by: OFFICER_USER_ID,
+      updated_at: '2026-11-24T15:00:00.000Z',
     },
   ];
 
@@ -522,6 +579,26 @@ export class DemoStoreService {
       if (Array.isArray(raw.clearances) && raw.clearances.length > 0) {
         this.clearances.splice(0, this.clearances.length, ...raw.clearances);
       }
+      if (
+        Array.isArray(raw.clearanceEvents) &&
+        raw.clearanceEvents.length > 0
+      ) {
+        this.clearanceEvents.splice(
+          0,
+          this.clearanceEvents.length,
+          ...raw.clearanceEvents,
+        );
+      }
+      if (
+        Array.isArray(raw.eventClearances) &&
+        raw.eventClearances.length > 0
+      ) {
+        this.eventClearances.splice(
+          0,
+          this.eventClearances.length,
+          ...raw.eventClearances,
+        );
+      }
       if (Array.isArray(raw.users) && raw.users.length > 0) {
         for (const savedUser of raw.users as UserRecord[]) {
           if (
@@ -570,6 +647,8 @@ export class DemoStoreService {
             memberships: this.memberships,
             membershipFiles: this.membershipFiles,
             clearances: this.clearances,
+            clearanceEvents: this.clearanceEvents,
+            eventClearances: this.eventClearances,
           },
           null,
           2,

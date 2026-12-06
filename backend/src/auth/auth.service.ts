@@ -9,6 +9,7 @@ import { DemoStoreService } from '../hub/demo-store.service';
 import {
   AuthenticatedUser,
   CollegeRecord,
+  isStaffRole,
   OrgType,
   Program,
   StudentMasterRecord,
@@ -16,7 +17,7 @@ import {
   UserRecord,
 } from '../hub/erd.types';
 import { CaptchaService } from './captcha.service';
-import { LoginDto, StudentLoginDto } from './dto/login.dto';
+import { GoogleLoginDto, LoginDto, StudentLoginDto } from './dto/login.dto';
 import { verifyPasswordHash } from './password.util';
 
 export type UserProfile = AuthenticatedUser;
@@ -58,6 +59,324 @@ export class AuthService {
     }
 
     return this.loginStudentWithDemo(studentNo);
+  }
+
+  async loginWithGoogle(dto: GoogleLoginDto) {
+    let email: string | null = null;
+    let fullName = '';
+    let googleId = '';
+
+    if (this.supabaseService.isConfigured()) {
+      const client = this.supabaseService.getClient();
+      const { data, error } = await client.auth.getUser(
+        dto.supabaseAccessToken.trim(),
+      );
+      if (error || !data.user?.email) {
+        throw new UnauthorizedException(
+          'Invalid or expired Supabase Google OAuth session.',
+        );
+      }
+      const googleIdentity = data.user.identities?.find(
+        (i) => i.provider === 'google',
+      );
+      email = data.user.email.trim().toLowerCase();
+      const meta = (data.user.user_metadata || {}) as Record<string, unknown>;
+      fullName =
+        (typeof meta.full_name === 'string' && meta.full_name.trim()) ||
+        (typeof meta.name === 'string' && meta.name.trim()) ||
+        email.split('@')[0];
+      googleId = googleIdentity?.id || data.user.id;
+    } else {
+      // Decode verified Supabase JWT payload when backend runs in Demo Mode
+      const parts = dto.supabaseAccessToken.trim().split('.');
+      if (parts.length !== 3) {
+        throw new UnauthorizedException('Invalid Google OAuth token format.');
+      }
+      try {
+        const decoded = JSON.parse(
+          Buffer.from(parts[1], 'base64url').toString('utf8'),
+        ) as {
+          sub?: string;
+          email?: string;
+          user_metadata?: { full_name?: string; name?: string };
+        };
+        if (!decoded.email) {
+          throw new Error('Missing email claim');
+        }
+        email = decoded.email.trim().toLowerCase();
+        fullName =
+          decoded.user_metadata?.full_name?.trim() ||
+          decoded.user_metadata?.name?.trim() ||
+          email.split('@')[0];
+        googleId = decoded.sub || `google-${email}`;
+      } catch {
+        throw new UnauthorizedException('Unable to parse Google OAuth token.');
+      }
+    }
+
+    if (this.supabaseService.isConfigured()) {
+      return this.completeGoogleLoginWithSupabase(
+        { googleId, email, fullName },
+        dto.portal,
+      );
+    }
+
+    return this.completeGoogleLoginWithDemo(
+      { googleId, email, fullName },
+      dto.portal,
+    );
+  }
+
+  private async completeGoogleLoginWithSupabase(
+    identity: { googleId: string; email: string; fullName: string },
+    portal: 'student' | 'officer',
+  ) {
+    const admin = this.supabaseService.getAdminClient();
+    let userRow: UserRecord | null = null;
+
+    const { data: byGoogleId } = await admin
+      .from('users')
+      .select('*')
+      .eq('google_id', identity.googleId)
+      .maybeSingle();
+
+    if (byGoogleId) {
+      userRow = byGoogleId as UserRecord;
+    } else {
+      const { data: byEmail } = await admin
+        .from('users')
+        .select('*')
+        .ilike('email', identity.email)
+        .maybeSingle();
+      userRow = (byEmail as UserRecord | null) ?? null;
+    }
+
+    if (portal === 'officer') {
+      if (!userRow) {
+        throw new ForbiddenException(
+          `Access denied: ${identity.email} is not registered as an Admin or CCISLSG Officer.`,
+        );
+      }
+      if (!userRow.is_active) {
+        throw new ForbiddenException('This officer account is inactive.');
+      }
+      if (!userRow.google_id) {
+        await admin
+          .from('users')
+          .update({ google_id: identity.googleId })
+          .eq('id', userRow.id);
+        userRow.google_id = identity.googleId;
+      }
+
+      const user = await this.hydrateSupabaseUser(userRow);
+      if (!isStaffRole(user.role) && user.officerOrganizations.length === 0) {
+        throw new ForbiddenException(
+          `Access denied: ${identity.email} is a Student account, not an Admin or Officer.`,
+        );
+      }
+
+      const accessToken = await this.jwtService.signAsync({
+        sub: user.id,
+        email: user.email,
+        role: user.role,
+        mode: 'supabase',
+      });
+
+      return {
+        accessToken,
+        mode: 'supabase' as const,
+        user,
+      };
+    }
+
+    if (!userRow) {
+      const emailPrefix = identity.email.split('@')[0];
+      const { data: matchedMaster } = await admin
+        .from('students')
+        .select('*')
+        .ilike('student_no', emailPrefix)
+        .maybeSingle();
+      const master = (matchedMaster as StudentMasterRecord | null) ?? null;
+
+      const { data: createdUser, error: createErr } = await admin
+        .from('users')
+        .insert({
+          google_id: identity.googleId,
+          email: identity.email,
+          username: master?.student_no || emailPrefix,
+          full_name: master?.full_name || identity.fullName,
+          role: 'STUDENT',
+          college_id:
+            master?.college_id || '11111111-1111-4111-8111-111111111111',
+          is_active: true,
+          password_hash: null,
+        })
+        .select('*')
+        .single();
+
+      if (createErr || !createdUser) {
+        throw new UnauthorizedException(
+          createErr?.message || 'Unable to provision Google student account.',
+        );
+      }
+      userRow = createdUser as UserRecord;
+    } else if (!userRow.is_active) {
+      throw new ForbiddenException('This student account is inactive.');
+    } else if (!userRow.google_id) {
+      await admin
+        .from('users')
+        .update({ google_id: identity.googleId })
+        .eq('id', userRow.id);
+      userRow.google_id = identity.googleId;
+    }
+
+    const hydrated = await this.hydrateSupabaseUser(userRow);
+    const user: AuthenticatedUser =
+      hydrated.role !== 'STUDENT'
+        ? { ...hydrated, role: 'STUDENT', officerOrganizations: [] }
+        : hydrated;
+
+    const accessToken = await this.jwtService.signAsync({
+      sub: user.id,
+      email: user.email,
+      role: 'STUDENT',
+      portal: 'student',
+      mode: 'supabase',
+    });
+
+    return {
+      accessToken,
+      mode: 'supabase' as const,
+      user,
+    };
+  }
+
+  private async completeGoogleLoginWithDemo(
+    identity: { googleId: string; email: string; fullName: string },
+    portal: 'student' | 'officer',
+  ) {
+    let userRow =
+      this.demoStore.users.find(
+        (u) =>
+          u.google_id === identity.googleId ||
+          u.email.toLowerCase() === identity.email,
+      ) ?? null;
+
+    if (portal === 'officer') {
+      if (!userRow) {
+        throw new ForbiddenException(
+          `Access denied: ${identity.email} is not registered as an Admin or CCISLSG Officer.`,
+        );
+      }
+      if (!userRow.is_active) {
+        throw new ForbiddenException('This officer account is inactive.');
+      }
+
+      const user = this.demoStore.buildAuthenticatedUser(userRow);
+      if (!isStaffRole(user.role) && user.officerOrganizations.length === 0) {
+        throw new ForbiddenException(
+          `Access denied: ${identity.email} is a Student account, not an Admin or Officer.`,
+        );
+      }
+
+      if (!userRow.google_id) {
+        userRow.google_id = identity.googleId;
+        this.demoStore.persist();
+      }
+
+      const accessToken = await this.jwtService.signAsync({
+        sub: user.id,
+        email: user.email,
+        role: user.role,
+        mode: 'demo',
+      });
+
+      return {
+        accessToken,
+        mode: 'demo' as const,
+        user,
+      };
+    }
+
+    if (!userRow) {
+      const emailPrefix = identity.email.split('@')[0];
+      const matchedMaster =
+        this.demoStore.findStudentMasterByNo(emailPrefix) ||
+        this.demoStore.students.find(
+          (s) => s.full_name.toLowerCase() === identity.fullName.toLowerCase(),
+        ) ||
+        null;
+
+      if (matchedMaster) {
+        userRow = this.demoStore.ensureUserForStudent(matchedMaster.student_no);
+        if (userRow) {
+          userRow.google_id = identity.googleId;
+          userRow.email = identity.email;
+          this.demoStore.persist();
+        }
+      } else {
+        const newUser: UserRecord = {
+          id: this.demoStore.nextId(),
+          google_id: identity.googleId,
+          email: identity.email,
+          username: emailPrefix,
+          full_name: identity.fullName,
+          role: 'STUDENT',
+          college_id:
+            this.demoStore.colleges[0]?.id ||
+            '11111111-1111-4111-8111-111111111111',
+          is_active: true,
+          created_at: new Date().toISOString(),
+          password_hash: null,
+        };
+        this.demoStore.users.push(newUser);
+        this.demoStore.studentProfiles.push({
+          id: this.demoStore.nextId(),
+          user_id: newUser.id,
+          student_no: null,
+          contact_no: null,
+          region_code: '160000000',
+          region_name: 'Caraga Region (Region XIII)',
+          province_code: '160200000',
+          province_name: 'Agusan del Norte',
+          city_code: '8600',
+          city_name: 'Butuan City',
+          barangay_code: '160202003',
+          barangay_name: 'Ampayon',
+        });
+        this.demoStore.persist();
+        userRow = newUser;
+      }
+    }
+
+    if (!userRow || !userRow.is_active) {
+      throw new ForbiddenException('This student account is inactive.');
+    }
+
+    if (!userRow.google_id) {
+      userRow.google_id = identity.googleId;
+      this.demoStore.persist();
+    }
+
+    const built = this.demoStore.buildAuthenticatedUser(userRow);
+    const user: AuthenticatedUser =
+      built.role !== 'STUDENT'
+        ? { ...built, role: 'STUDENT', officerOrganizations: [] }
+        : built;
+
+    const accessToken = await this.jwtService.signAsync({
+      sub: user.id,
+      email: user.email,
+      role: 'STUDENT',
+      portal: 'student',
+      mode: 'demo',
+    });
+
+    return {
+      accessToken,
+      mode: 'demo' as const,
+      user,
+    };
   }
 
   private async loginStudentWithSupabase(studentNo: string) {
@@ -182,21 +501,21 @@ export class AuthService {
       );
     }
 
-    if (userRow.role !== 'STUDENT') {
-      throw new UnauthorizedException(
-        'Officer and Governor accounts require a password. Please sign in at the Officer Portal.',
-      );
-    }
-
     if (!userRow.is_active) {
       throw new ForbiddenException('This student account is inactive.');
     }
 
-    const user = await this.hydrateSupabaseUser(userRow);
+    const hydrated = await this.hydrateSupabaseUser(userRow);
+    const user: AuthenticatedUser =
+      hydrated.role !== 'STUDENT'
+        ? { ...hydrated, role: 'STUDENT', officerOrganizations: [] }
+        : hydrated;
+
     const accessToken = await this.jwtService.signAsync({
       sub: user.id,
       email: user.email,
-      role: user.role,
+      role: 'STUDENT',
+      portal: 'student',
       mode: 'supabase',
     });
 
@@ -216,21 +535,21 @@ export class AuthService {
       );
     }
 
-    if (userRow.role !== 'STUDENT') {
-      throw new UnauthorizedException(
-        'Officer and Governor accounts require a password. Please sign in at the Officer Portal.',
-      );
-    }
-
     if (!userRow.is_active) {
       throw new ForbiddenException('This student account is inactive.');
     }
 
-    const user = this.demoStore.buildAuthenticatedUser(userRow);
+    const built = this.demoStore.buildAuthenticatedUser(userRow);
+    const user: AuthenticatedUser =
+      built.role !== 'STUDENT'
+        ? { ...built, role: 'STUDENT', officerOrganizations: [] }
+        : built;
+
     const accessToken = await this.jwtService.signAsync({
       sub: user.id,
       email: user.email,
-      role: user.role,
+      role: 'STUDENT',
+      portal: 'student',
       mode: 'demo',
     });
 
@@ -311,6 +630,12 @@ export class AuthService {
     }
 
     const user = await this.hydrateSupabaseUser(userRow);
+    if (!isStaffRole(user.role) && user.officerOrganizations.length === 0) {
+      throw new ForbiddenException(
+        'Only Admin and CCISLSG Officer accounts can sign in via the Officer Portal.',
+      );
+    }
+
     const accessToken = await this.jwtService.signAsync({
       sub: user.id,
       email: user.email,
@@ -350,6 +675,12 @@ export class AuthService {
     }
 
     const user = this.demoStore.buildAuthenticatedUser(userRow);
+    if (!isStaffRole(user.role) && user.officerOrganizations.length === 0) {
+      throw new ForbiddenException(
+        'Only Admin and CCISLSG Officer accounts can sign in via the Officer Portal.',
+      );
+    }
+
     const accessToken = await this.jwtService.signAsync({
       sub: user.id,
       email: user.email,
@@ -369,6 +700,7 @@ export class AuthService {
       const payload = await this.jwtService.verifyAsync<{
         sub?: string;
         purpose?: string;
+        portal?: 'student' | 'officer';
       }>(token);
 
       if (!payload.sub || payload.purpose === 'captcha') {
@@ -386,14 +718,20 @@ export class AuthService {
         if (!data) {
           throw new UnauthorizedException('User record not found');
         }
-        return this.hydrateSupabaseUser(data as UserRecord);
+        const hydrated = await this.hydrateSupabaseUser(data as UserRecord);
+        return payload.portal === 'student'
+          ? { ...hydrated, role: 'STUDENT', officerOrganizations: [] }
+          : hydrated;
       }
 
       const account = this.demoStore.users.find((u) => u.id === payload.sub);
       if (!account) {
         throw new UnauthorizedException('Demo user not found');
       }
-      return this.demoStore.buildAuthenticatedUser(account);
+      const built = this.demoStore.buildAuthenticatedUser(account);
+      return payload.portal === 'student'
+        ? { ...built, role: 'STUDENT', officerOrganizations: [] }
+        : built;
     } catch {
       if (this.supabaseService.isConfigured()) {
         const client = this.supabaseService.getClient();

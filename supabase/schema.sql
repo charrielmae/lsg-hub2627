@@ -48,6 +48,12 @@ EXCEPTION
   WHEN duplicate_object THEN NULL;
 END $$;
 
+DO $$ BEGIN
+  CREATE TYPE public."EventClearanceStatus" AS ENUM ('CLEARED', 'BLOCKED');
+EXCEPTION
+  WHEN duplicate_object THEN NULL;
+END $$;
+
 -- 2. Tables (Exact ERD Structure)
 
 CREATE TABLE IF NOT EXISTS public.colleges (
@@ -214,6 +220,40 @@ CREATE TABLE IF NOT EXISTS public.clearances (
   CONSTRAINT clearances_issued_by_fkey FOREIGN KEY (issued_by) REFERENCES public.users(id)
 );
 
+CREATE TABLE IF NOT EXISTS public.clearance_events (
+  id uuid NOT NULL DEFAULT gen_random_uuid(),
+  college_id uuid NOT NULL,
+  organization_id uuid NOT NULL,
+  title text NOT NULL,
+  description text,
+  event_date date,
+  semester text NOT NULL DEFAULT '1st Semester AY 2026-2027',
+  default_status public."EventClearanceStatus" NOT NULL DEFAULT 'CLEARED'::public."EventClearanceStatus",
+  is_active boolean NOT NULL DEFAULT true,
+  created_by uuid NOT NULL,
+  created_at timestamp with time zone NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  CONSTRAINT clearance_events_pkey PRIMARY KEY (id),
+  CONSTRAINT clearance_events_college_id_fkey FOREIGN KEY (college_id) REFERENCES public.colleges(id),
+  CONSTRAINT clearance_events_organization_id_fkey FOREIGN KEY (organization_id) REFERENCES public.organizations(id) ON DELETE CASCADE,
+  CONSTRAINT clearance_events_created_by_fkey FOREIGN KEY (created_by) REFERENCES public.users(id)
+);
+
+CREATE TABLE IF NOT EXISTS public.event_clearances (
+  id uuid NOT NULL DEFAULT gen_random_uuid(),
+  event_id uuid NOT NULL,
+  user_id uuid NOT NULL,
+  student_no text,
+  status public."EventClearanceStatus" NOT NULL DEFAULT 'CLEARED'::public."EventClearanceStatus",
+  remarks text,
+  updated_by uuid NOT NULL,
+  updated_at timestamp with time zone NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  CONSTRAINT event_clearances_pkey PRIMARY KEY (id),
+  CONSTRAINT event_clearances_event_user_key UNIQUE (event_id, user_id),
+  CONSTRAINT event_clearances_event_id_fkey FOREIGN KEY (event_id) REFERENCES public.clearance_events(id) ON DELETE CASCADE,
+  CONSTRAINT event_clearances_user_id_fkey FOREIGN KEY (user_id) REFERENCES public.users(id) ON DELETE CASCADE,
+  CONSTRAINT event_clearances_updated_by_fkey FOREIGN KEY (updated_by) REFERENCES public.users(id)
+);
+
 -- 3. Indexes on Foreign Keys & Lookup Columns (Postgres Performance Best Practices)
 CREATE INDEX IF NOT EXISTS users_college_id_idx ON public.users (college_id);
 CREATE INDEX IF NOT EXISTS student_profiles_user_id_idx ON public.student_profiles (user_id);
@@ -237,6 +277,13 @@ CREATE INDEX IF NOT EXISTS receipts_payment_id_idx ON public.receipts (payment_i
 CREATE INDEX IF NOT EXISTS clearances_user_id_idx ON public.clearances (user_id);
 CREATE INDEX IF NOT EXISTS clearances_college_id_idx ON public.clearances (college_id);
 CREATE INDEX IF NOT EXISTS clearances_issued_by_idx ON public.clearances (issued_by);
+CREATE INDEX IF NOT EXISTS clearance_events_college_id_idx ON public.clearance_events (college_id);
+CREATE INDEX IF NOT EXISTS clearance_events_organization_id_idx ON public.clearance_events (organization_id);
+CREATE INDEX IF NOT EXISTS clearance_events_created_by_idx ON public.clearance_events (created_by);
+CREATE INDEX IF NOT EXISTS event_clearances_event_id_idx ON public.event_clearances (event_id);
+CREATE INDEX IF NOT EXISTS event_clearances_user_id_idx ON public.event_clearances (user_id);
+CREATE INDEX IF NOT EXISTS event_clearances_student_no_idx ON public.event_clearances (student_no);
+CREATE INDEX IF NOT EXISTS event_clearances_updated_by_idx ON public.event_clearances (updated_by);
 
 -- 4. Enable Row Level Security (RLS) across all exposed public tables
 ALTER TABLE public.colleges ENABLE ROW LEVEL SECURITY;
@@ -252,6 +299,8 @@ ALTER TABLE public.fee_items ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.payments ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.receipts ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.clearances ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.clearance_events ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.event_clearances ENABLE ROW LEVEL SECURITY;
 
 -- Baseline read policies for authenticated Supabase sessions (NestJS uses service_role key)
 DROP POLICY IF EXISTS "Authenticated users read colleges" ON public.colleges;
@@ -295,6 +344,14 @@ CREATE POLICY "Users read own payments"
 DROP POLICY IF EXISTS "Users read own clearances" ON public.clearances;
 CREATE POLICY "Users read own clearances"
   ON public.clearances FOR SELECT TO authenticated USING ((SELECT auth.uid()) = user_id);
+
+DROP POLICY IF EXISTS "Authenticated users read active clearance events" ON public.clearance_events;
+CREATE POLICY "Authenticated users read active clearance events"
+  ON public.clearance_events FOR SELECT TO authenticated USING (is_active = true);
+
+DROP POLICY IF EXISTS "Users read own event clearances" ON public.event_clearances;
+CREATE POLICY "Users read own event clearances"
+  ON public.event_clearances FOR SELECT TO authenticated USING ((SELECT auth.uid()) = user_id);
 
 -- 5. Seed Initial CCISLSG Hub Data (Idempotent)
 INSERT INTO public.colleges (id, code, name)
@@ -2418,3 +2475,36 @@ ON CONFLICT (student_no) DO UPDATE SET
   year_level = EXCLUDED.year_level,
   organization_id = EXCLUDED.organization_id,
   is_active = EXCLUDED.is_active;
+
+-- Seed Initial Clearance Events
+INSERT INTO public.clearance_events (
+  id, college_id, organization_id, title, description, event_date, semester, default_status, is_active, created_by, created_at
+)
+VALUES
+  (
+    'eeeeeeee-eeee-4eee-8eee-eeeeeeeeee01',
+    '11111111-1111-4111-8111-111111111111',
+    '33333333-3333-4333-8333-333333333300',
+    'CCIS 1st General Assembly — AY 2026-2027',
+    'Mandatory college-wide general assembly attendance & constituent registration check.',
+    '2026-09-18',
+    '1st Semester AY 2026-2027',
+    'CLEARED'::public."EventClearanceStatus",
+    true,
+    '00000000-0000-4000-8000-000000000001',
+    '2026-09-18T08:00:00.000Z'
+  ),
+  (
+    'eeeeeeee-eeee-4eee-8eee-eeeeeeeeee02',
+    '11111111-1111-4111-8111-111111111111',
+    '33333333-3333-4333-8333-333333333300',
+    'Tuklas.exe — CCIS Tech Discovery & Onboarding',
+    'College orientation and program society onboarding activity.',
+    '2026-11-26',
+    '1st Semester AY 2026-2027',
+    'CLEARED'::public."EventClearanceStatus",
+    true,
+    '00000000-0000-4000-8000-000000000001',
+    '2026-11-26T08:00:00.000Z'
+  )
+ON CONFLICT (id) DO NOTHING;

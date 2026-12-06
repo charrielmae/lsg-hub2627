@@ -13,6 +13,7 @@ import {
   ShieldCheck,
 } from "lucide-react";
 import { CcislsgCrest } from "@/components/ccislsg-crest";
+import { GoogleSignInButton } from "@/components/auth/google-sign-in-button";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import {
@@ -66,11 +67,6 @@ export default function StudentLoginPage() {
 
   React.useEffect(() => {
     let mounted = true;
-    fetchCurrentUser().then((session) => {
-      if (mounted && session) {
-        router.replace("/dashboard");
-      }
-    });
     fetchAuthStatus().then((status) => {
       if (mounted) setAuthStatus(status);
     });
@@ -160,7 +156,21 @@ export default function StudentLoginPage() {
           </div>
         </CardHeader>
 
-        <CardContent>
+        <CardContent className="space-y-4">
+          <GoogleSignInButton
+            portal="student"
+            onError={setError}
+            disabled={isSubmitting}
+          />
+
+          <div className="relative flex items-center py-0.5">
+            <div className="grow border-t border-ccis-ink/15" />
+            <span className="mx-3 shrink font-subtext text-[10px] uppercase tracking-widest text-ccis-espresso/70">
+              or sign in with Student ID
+            </span>
+            <div className="grow border-t border-ccis-ink/15" />
+          </div>
+
           <form onSubmit={handleSubmit} className="space-y-4">
             <div className="space-y-2">
               <Label

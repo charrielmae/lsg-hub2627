@@ -359,7 +359,9 @@ export function OrganizationsTab({
             <CardHeader className="space-y-2 pb-3">
               <div className="flex items-center justify-between gap-2">
                 <Badge variant={org.type === "LSG" ? "orange" : "default"}>
-                  {org.type} • {org.college?.code || "CCIS"}
+                  {org.type === "LSG"
+                    ? "CCISLSG"
+                    : `${org.type} • ${org.college?.code || "CCIS"}`}
                 </Badge>
                 <span className="inline-flex items-center gap-1 font-subtext text-xs text-ccis-espresso">
                   <Users className="h-3.5 w-3.5 text-ccis-orange" />

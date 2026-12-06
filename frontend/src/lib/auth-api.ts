@@ -13,6 +13,25 @@ export type Program = "BSCS" | "BSIS" | "BSIT";
 export type MembershipStatus = "PENDING" | "APPROVED" | "REJECTED";
 export type PaymentStatus = "PENDING" | "PAID" | "FAILED" | "CANCELLED";
 export type ClearanceStatus = "CLEARED" | "PENDING" | "HOLD";
+export type EventClearanceStatus = "CLEARED" | "BLOCKED";
+export type EffectiveClearanceStanding = "CLEARED" | "BLOCKED" | "PENDING";
+
+export function resolveEffectiveClearance(params: {
+  recordStatus?: ClearanceStatus | null;
+  blockedEventsCount: number;
+  totalEventsCount: number;
+}): EffectiveClearanceStanding {
+  if (params.blockedEventsCount > 0 || params.recordStatus === "HOLD") {
+    return "BLOCKED";
+  }
+  if (params.recordStatus === "CLEARED") {
+    return "CLEARED";
+  }
+  if (params.recordStatus === "PENDING") {
+    return "PENDING";
+  }
+  return params.totalEventsCount > 0 ? "CLEARED" : "PENDING";
+}
 
 export interface CollegeRecord {
   id: string;
@@ -254,6 +273,96 @@ export interface HubClearance {
     studentNo: string | null;
   } | null;
   issuedByName: string;
+  eventSummary?: {
+    totalEvents: number;
+    clearedEventsCount: number;
+    blockedEvents: Array<{
+      eventId: string;
+      title: string;
+      remarks: string | null;
+    }>;
+  };
+}
+
+export interface HubClearanceEvent {
+  id: string;
+  college_id: string;
+  organization_id: string;
+  title: string;
+  description: string | null;
+  event_date: string | null;
+  semester: string;
+  default_status: EventClearanceStatus;
+  is_active: boolean;
+  created_by: string;
+  created_at: string;
+  organization: {
+    id: string;
+    name: string;
+    type: OrgType;
+  } | null;
+  createdByName: string;
+  myStatus: EventClearanceStatus;
+  myRemarks: string | null;
+  myUpdatedAt: string | null;
+  myUpdatedByName: string | null;
+  eligibleCount?: number;
+  clearedCount?: number;
+  blockedCount?: number;
+}
+
+export interface HubEventClearance {
+  id: string;
+  event_id: string;
+  user_id: string;
+  student_no: string | null;
+  status: EventClearanceStatus;
+  remarks: string | null;
+  updated_by: string;
+  updated_at: string;
+  eventTitle: string;
+  semester: string;
+  student: {
+    id: string;
+    fullName: string;
+    email: string;
+    studentNo: string | null;
+  } | null;
+  updatedByName: string;
+}
+
+export interface EventRosterItem {
+  studentId: string;
+  userId: string | null;
+  studentNo: string;
+  fullName: string;
+  program: Program;
+  yearLevel: string;
+  organizationName: string;
+  status: EventClearanceStatus;
+  remarks: string | null;
+  updatedAt: string | null;
+  updatedByName: string | null;
+  hasExplicitRecord: boolean;
+}
+
+export interface EventRosterResponse {
+  event: {
+    id: string;
+    title: string;
+    semester: string;
+    default_status: EventClearanceStatus;
+  };
+  counts: {
+    totalEligible: number;
+    clearedCount: number;
+    blockedCount: number;
+  };
+  items: EventRosterItem[];
+  totalFiltered: number;
+  page: number;
+  limit: number;
+  totalPages: number;
 }
 
 export interface DirectoryUser {
@@ -298,6 +407,8 @@ export interface HubSnapshot {
   feeItems: HubFeeItem[];
   payments: HubPayment[];
   clearances: HubClearance[];
+  clearanceEvents: HubClearanceEvent[];
+  eventClearances: HubEventClearance[];
   directoryUsers: DirectoryUser[];
   studentCounts?: {
     total: number;
@@ -434,6 +545,18 @@ export async function studentLoginRequest(
   return payload;
 }
 
+export async function googleLoginRequest(input: {
+  portal: "student" | "officer";
+  supabaseAccessToken: string;
+}): Promise<LoginResponse> {
+  const payload = await apiRequest<LoginResponse>("/auth/google", {
+    method: "POST",
+    body: JSON.stringify(input),
+  });
+  saveSession(payload);
+  return payload;
+}
+
 export async function fetchCurrentUser(): Promise<{
   user: UserProfile;
   mode: "supabase" | "demo";
@@ -468,11 +591,14 @@ export function updateCachedUser(user: UserProfile) {
   window.localStorage.setItem(USER_CACHE_KEY, JSON.stringify(user));
 }
 
+import { supabaseClient } from "@/lib/supabase";
+
 export function clearSession() {
   if (typeof window === "undefined") return;
   window.localStorage.removeItem(TOKEN_KEY);
   window.localStorage.removeItem(USER_CACHE_KEY);
   window.localStorage.removeItem(MODE_CACHE_KEY);
+  void supabaseClient?.auth.signOut();
 }
 
 // ============================================================================
@@ -600,16 +726,145 @@ export function checkoutPaymentApi(
   });
 }
 
-export function upsertClearanceApi(input: {
+const SYNC_CHANNEL_NAME = "ccislsg_hub_realtime_sync";
+
+function broadcastLocalHubSync(scope = "clearances") {
+  if (typeof window === "undefined" || typeof BroadcastChannel === "undefined") {
+    return;
+  }
+  try {
+    const ch = new BroadcastChannel(SYNC_CHANNEL_NAME);
+    ch.postMessage({ type: "hub-updated", scope, ts: Date.now() });
+    ch.close();
+  } catch {
+    // Ignore BroadcastChannel errors in restricted browsers
+  }
+}
+
+export function subscribeToHubRealtime(
+  onUpdate: (scope?: string) => void
+): () => void {
+  if (typeof window === "undefined") return () => {};
+
+  const token = getToken();
+  let es: EventSource | null = null;
+  let bc: BroadcastChannel | null = null;
+
+  if (token && typeof EventSource !== "undefined") {
+    try {
+      es = new EventSource(
+        `${API_BASE_URL}/hub/stream?token=${encodeURIComponent(token)}`
+      );
+      es.onmessage = (evt) => {
+        try {
+          const parsed = JSON.parse(evt.data);
+          if (parsed?.type === "hub-updated") {
+            onUpdate(parsed.scope);
+          }
+        } catch {
+          // Ignore malformed ping frames
+        }
+      };
+    } catch {
+      es = null;
+    }
+  }
+
+  if (typeof BroadcastChannel !== "undefined") {
+    try {
+      bc = new BroadcastChannel(SYNC_CHANNEL_NAME);
+      bc.onmessage = (evt) => {
+        if (evt.data?.type === "hub-updated") {
+          onUpdate(evt.data.scope);
+        }
+      };
+    } catch {
+      bc = null;
+    }
+  }
+
+  return () => {
+    if (es) es.close();
+    if (bc) bc.close();
+  };
+}
+
+export async function upsertClearanceApi(input: {
   userId: string;
   collegeId?: string;
   semester: string;
   status: ClearanceStatus;
 }) {
-  return apiRequest("/hub/clearances", {
+  const res = await apiRequest("/hub/clearances", {
     method: "POST",
     body: JSON.stringify(input),
   });
+  broadcastLocalHubSync("clearances");
+  return res;
+}
+
+export async function createClearanceEventApi(input: {
+  organizationId: string;
+  title: string;
+  description?: string;
+  eventDate?: string;
+  semester: string;
+  defaultStatus?: EventClearanceStatus;
+}) {
+  const res = await apiRequest("/hub/clearance-events", {
+    method: "POST",
+    body: JSON.stringify(input),
+  });
+  broadcastLocalHubSync("clearances");
+  return res;
+}
+
+export async function deleteClearanceEventApi(id: string) {
+  const res = await apiRequest(`/hub/clearance-events/${id}`, {
+    method: "DELETE",
+  });
+  broadcastLocalHubSync("clearances");
+  return res;
+}
+
+export function fetchEventClearanceRosterApi(
+  eventId: string,
+  params: {
+    program?: string;
+    year?: string;
+    status?: string;
+    search?: string;
+    page?: number;
+    limit?: number;
+  }
+): Promise<EventRosterResponse> {
+  const qs = new URLSearchParams();
+  if (params.program) qs.set("program", params.program);
+  if (params.year) qs.set("year", params.year);
+  if (params.status) qs.set("status", params.status);
+  if (params.search) qs.set("search", params.search);
+  if (params.page) qs.set("page", String(params.page));
+  if (params.limit) qs.set("limit", String(params.limit));
+  return apiRequest<EventRosterResponse>(
+    `/hub/clearance-events/${eventId}/roster?${qs.toString()}`
+  );
+}
+
+export async function setStudentEventClearanceApi(
+  eventId: string,
+  input: {
+    userId?: string;
+    studentNo?: string;
+    status: EventClearanceStatus;
+    remarks?: string;
+  }
+) {
+  const res = await apiRequest(`/hub/clearance-events/${eventId}/students`, {
+    method: "POST",
+    body: JSON.stringify(input),
+  });
+  broadcastLocalHubSync("clearances");
+  return res;
 }
 
 export async function updateStudentProfileApi(input: {

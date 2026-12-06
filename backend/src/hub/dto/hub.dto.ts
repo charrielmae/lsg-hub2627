@@ -11,6 +11,7 @@ import {
 import { Type } from 'class-transformer';
 import {
   ClearanceStatus,
+  EventClearanceStatus,
   MembershipStatus,
   OrgType,
 } from '../erd.types';
@@ -152,6 +153,49 @@ export class UpsertClearanceDto {
 
   @IsIn(['CLEARED', 'PENDING', 'HOLD'])
   status: ClearanceStatus;
+}
+
+export class CreateClearanceEventDto {
+  @IsString()
+  @IsNotEmpty()
+  organizationId: string;
+
+  @IsString()
+  @IsNotEmpty()
+  title: string;
+
+  @IsOptional()
+  @IsString()
+  description?: string;
+
+  @IsOptional()
+  @IsString()
+  eventDate?: string;
+
+  @IsString()
+  @IsNotEmpty()
+  semester: string;
+
+  @IsOptional()
+  @IsIn(['CLEARED', 'BLOCKED'])
+  defaultStatus?: EventClearanceStatus;
+}
+
+export class SetEventClearanceDto {
+  @IsOptional()
+  @IsString()
+  userId?: string;
+
+  @IsOptional()
+  @IsString()
+  studentNo?: string;
+
+  @IsIn(['CLEARED', 'BLOCKED'])
+  status: EventClearanceStatus;
+
+  @IsOptional()
+  @IsString()
+  remarks?: string;
 }
 
 export class UpdateStudentProfileDto {

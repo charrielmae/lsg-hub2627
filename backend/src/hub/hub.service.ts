@@ -5,6 +5,7 @@ import {
   NotFoundException,
 } from '@nestjs/common';
 import { randomBytes } from 'crypto';
+import { Subject } from 'rxjs';
 import { AuthService } from '../auth/auth.service';
 import { SupabaseService } from '../supabase/supabase.service';
 import { DemoStoreService } from './demo-store.service';
@@ -13,9 +14,11 @@ import {
   AssignOfficerDto,
   CheckoutPaymentDto,
   CreateAnnouncementDto,
+  CreateClearanceEventDto,
   CreateFeeItemDto,
   CreateOrganizationDto,
   CreateRequirementDto,
+  SetEventClearanceDto,
   UpdateMembershipStatusDto,
   UpdateStudentProfileDto,
   UpsertClearanceDto,
@@ -23,8 +26,11 @@ import {
 import {
   AnnouncementRecord,
   AuthenticatedUser,
+  ClearanceEventRecord,
   ClearanceRecord,
   CollegeRecord,
+  EventClearanceRecord,
+  EventClearanceStatus,
   FeeItemRecord,
   isStaffRole,
   MembershipFileRecord,
@@ -34,17 +40,34 @@ import {
   OrgOfficerRecord,
   PaymentRecord,
   ReceiptRecord,
+  StudentMasterRecord,
   StudentProfileRecord,
   UserRecord,
 } from './erd.types';
 
 @Injectable()
 export class HubService {
+  private readonly updatesSubject = new Subject<{
+    type: 'hub-updated';
+    scope: 'clearances' | 'general';
+    ts: number;
+  }>();
+
+  readonly updates$ = this.updatesSubject.asObservable();
+
   constructor(
     private readonly supabaseService: SupabaseService,
     private readonly demoStore: DemoStoreService,
     private readonly authService: AuthService,
   ) {}
+
+  private notifyRealtime(scope: 'clearances' | 'general' = 'general'): void {
+    this.updatesSubject.next({
+      type: 'hub-updated',
+      scope,
+      ts: Date.now(),
+    });
+  }
 
   private assertStaff(user: AuthenticatedUser): void {
     if (!isStaffRole(user.role) && user.officerOrganizations.length === 0) {
@@ -278,7 +301,9 @@ export class HubService {
 
     const studentAllowedOrgIds = new Set<string>();
     for (const org of this.demoStore.organizations) {
-      if (org.type === 'LSG') studentAllowedOrgIds.add(org.id);
+      if (org.type === 'LSG' || org.type === 'COUNCIL') {
+        studentAllowedOrgIds.add(org.id);
+      }
     }
     if (user.studentEnrollment?.organizationId) {
       studentAllowedOrgIds.add(user.studentEnrollment.organizationId);
@@ -337,6 +362,190 @@ export class HubService {
         };
       });
 
+    const activeEvents = this.demoStore.clearanceEvents.filter(
+      (ev) => ev.is_active,
+    );
+    const myStudentNoLower =
+      user.studentProfile?.student_no?.toLowerCase() ?? null;
+
+    const clearanceEvents = [...activeEvents]
+      .filter((ev) => isStaff || studentAllowedOrgIds.has(ev.organization_id))
+      .sort((a, b) =>
+        (b.event_date ?? b.created_at).localeCompare(
+          a.event_date ?? a.created_at,
+        ),
+      )
+      .map((ev) => {
+        const org = orgsMap.get(ev.organization_id) ?? null;
+        const evOverrides = this.demoStore.eventClearances.filter(
+          (ec) => ec.event_id === ev.id,
+        );
+        const myRecord = evOverrides.find(
+          (ec) =>
+            ec.user_id === user.id ||
+            (myStudentNoLower &&
+              ec.student_no?.toLowerCase() === myStudentNoLower),
+        );
+
+        const eligibleCount =
+          org?.type === 'LSG' || org?.type === 'COUNCIL'
+            ? this.demoStore.students.length
+            : this.demoStore.students.filter(
+                (s) => s.organization_id === ev.organization_id,
+              ).length;
+
+        const explicitBlocked = evOverrides.filter(
+          (ec) => ec.status === 'BLOCKED',
+        ).length;
+        const explicitCleared = evOverrides.filter(
+          (ec) => ec.status === 'CLEARED',
+        ).length;
+
+        const blockedCount =
+          ev.default_status === 'CLEARED'
+            ? explicitBlocked
+            : Math.max(0, eligibleCount - explicitCleared);
+        const clearedCount =
+          ev.default_status === 'CLEARED'
+            ? Math.max(0, eligibleCount - explicitBlocked)
+            : explicitCleared;
+
+        return {
+          ...ev,
+          organization: org,
+          createdByName:
+            usersMap.get(ev.created_by)?.full_name ?? 'Council Officer',
+          myStatus: myRecord ? myRecord.status : ev.default_status,
+          myRemarks: myRecord?.remarks ?? null,
+          myUpdatedAt: myRecord?.updated_at ?? null,
+          myUpdatedByName: myRecord
+            ? (usersMap.get(myRecord.updated_by)?.full_name ?? 'Council Officer')
+            : null,
+          eligibleCount: isStaff ? eligibleCount : undefined,
+          clearedCount: isStaff ? clearedCount : undefined,
+          blockedCount: isStaff ? blockedCount : undefined,
+        };
+      });
+
+    const activeEventMap = new Map(activeEvents.map((e) => [e.id, e]));
+    const visibleEventClearances = (
+      isStaff
+        ? this.demoStore.eventClearances.filter((ec) =>
+            activeEventMap.has(ec.event_id),
+          )
+        : this.demoStore.eventClearances.filter(
+            (ec) =>
+              activeEventMap.has(ec.event_id) &&
+              (ec.user_id === user.id ||
+                (myStudentNoLower &&
+                  ec.student_no?.toLowerCase() === myStudentNoLower)),
+          )
+    )
+      .sort((a, b) => b.updated_at.localeCompare(a.updated_at))
+      .map((ec) => {
+        const student = usersMap.get(ec.user_id);
+        const studentProfile = profilesByUser.get(ec.user_id);
+        const ev = activeEventMap.get(ec.event_id) ?? null;
+        return {
+          ...ec,
+          eventTitle: ev?.title ?? 'Event',
+          semester: ev?.semester ?? '',
+          student: student
+            ? {
+                id: student.id,
+                fullName: student.full_name,
+                email: student.email,
+                studentNo: ec.student_no ?? studentProfile?.student_no ?? null,
+              }
+            : null,
+          updatedByName:
+            usersMap.get(ec.updated_by)?.full_name ?? 'Council Officer',
+        };
+      });
+
+    const getStudentEventSummary = (
+      targetUserId: string,
+      targetStudentNo: string | null,
+      semester: string,
+    ) => {
+      const master = targetStudentNo
+        ? this.demoStore.findStudentMasterByNo(targetStudentNo)
+        : null;
+      const approvedOrgIds = new Set<string>();
+      for (const org of this.demoStore.organizations) {
+        if (org.type === 'LSG' || org.type === 'COUNCIL') {
+          approvedOrgIds.add(org.id);
+        }
+      }
+      if (master?.organization_id) approvedOrgIds.add(master.organization_id);
+      for (const m of this.demoStore.memberships) {
+        if (m.user_id === targetUserId && m.status === 'APPROVED') {
+          approvedOrgIds.add(m.organization_id);
+        }
+      }
+
+      const applicable = activeEvents.filter(
+        (ev) =>
+          approvedOrgIds.has(ev.organization_id) &&
+          ev.semester.toLowerCase() === semester.toLowerCase(),
+      );
+      const blockedEvents: Array<{
+        eventId: string;
+        title: string;
+        remarks: string | null;
+      }> = [];
+      let clearedEventsCount = 0;
+
+      for (const ev of applicable) {
+        const rec = this.demoStore.eventClearances.find(
+          (ec) =>
+            ec.event_id === ev.id &&
+            (ec.user_id === targetUserId ||
+              (targetStudentNo &&
+                ec.student_no?.toLowerCase() ===
+                  targetStudentNo.toLowerCase())),
+        );
+        const st = rec ? rec.status : ev.default_status;
+        if (st === 'BLOCKED') {
+          blockedEvents.push({
+            eventId: ev.id,
+            title: ev.title,
+            remarks: rec?.remarks ?? null,
+          });
+        } else {
+          clearedEventsCount += 1;
+        }
+      }
+
+      return {
+        totalEvents: applicable.length,
+        clearedEventsCount,
+        blockedEvents,
+      };
+    };
+
+    // Ensure the current student always has an aligned semester clearance entry when events exist
+    if (
+      !isStaff &&
+      clearanceEvents.length > 0 &&
+      !this.demoStore.clearances.some((c) => c.user_id === user.id)
+    ) {
+      const targetSemester = clearanceEvents[0].semester;
+      const targetCollegeId =
+        user.college?.id ||
+        this.demoStore.colleges[0]?.id ||
+        '11111111-1111-4111-8111-111111111111';
+      const issuerId = this.demoStore.users[0]?.id || user.id;
+      this.syncDemoSemesterClearance(
+        issuerId,
+        user.id,
+        user.studentProfile?.student_no ?? null,
+        targetCollegeId,
+        targetSemester,
+      );
+      this.demoStore.persist();
+    }
+
     const visibleClearances = isStaff
       ? this.demoStore.clearances
       : this.demoStore.clearances.filter((c) => c.user_id === user.id);
@@ -347,18 +556,29 @@ export class HubService {
         const student = usersMap.get(c.user_id);
         const studentProfile = profilesByUser.get(c.user_id);
         const issuer = usersMap.get(c.issued_by);
+        const studentNo = studentProfile?.student_no ?? null;
+        const eventSummary = getStudentEventSummary(
+          c.user_id,
+          studentNo,
+          c.semester,
+        );
+        // Keep status strictly aligned if student has any blocked events
+        const alignedStatus =
+          eventSummary.blockedEvents.length > 0 ? 'HOLD' : c.status;
         return {
           ...c,
+          status: alignedStatus,
           college: collegesMap.get(c.college_id) ?? null,
           student: student
             ? {
                 id: student.id,
                 fullName: student.full_name,
                 email: student.email,
-                studentNo: studentProfile?.student_no ?? null,
+                studentNo,
               }
             : null,
           issuedByName: issuer?.full_name ?? 'Council Officer',
+          eventSummary,
         };
       });
 
@@ -381,6 +601,8 @@ export class HubService {
       feeItems,
       payments,
       clearances,
+      clearanceEvents,
+      eventClearances: visibleEventClearances,
       directoryUsers,
       studentCounts: isStaff ? this.demoStore.getProgramCounts() : undefined,
     };
@@ -405,6 +627,9 @@ export class HubService {
       paymentsRes,
       receiptsRes,
       clearancesRes,
+      clearanceEventsRes,
+      eventClearancesRes,
+      studentsOrgRes,
     ] = await Promise.all([
       admin.from('colleges').select('*'),
       admin.from('users').select('id, google_id, email, full_name, role, college_id, is_active, created_at, username'),
@@ -425,6 +650,11 @@ export class HubService {
       isStaff
         ? admin.from('clearances').select('*')
         : admin.from('clearances').select('*').eq('user_id', user.id),
+      admin.from('clearance_events').select('*').eq('is_active', true),
+      admin.from('event_clearances').select('*'),
+      isStaff
+        ? admin.from('students').select('student_no, organization_id').limit(5000)
+        : Promise.resolve({ data: [] }),
     ]);
 
     const colleges = (collegesRes.data || []) as CollegeRecord[];
@@ -440,6 +670,14 @@ export class HubService {
     const rawPayments = (paymentsRes.data || []) as PaymentRecord[];
     const rawReceipts = (receiptsRes.data || []) as ReceiptRecord[];
     const rawClearances = (clearancesRes.data || []) as ClearanceRecord[];
+    const rawClearanceEvents = (clearanceEventsRes.data ||
+      []) as ClearanceEventRecord[];
+    const rawEventClearances = (eventClearancesRes.data ||
+      []) as EventClearanceRecord[];
+    const rawStudentOrgs = (studentsOrgRes.data || []) as Array<{
+      student_no: string;
+      organization_id: string;
+    }>;
 
     const usersMap = new Map(users.map((u) => [u.id, u]));
     const profilesByUser = new Map(studentProfiles.map((sp) => [sp.user_id, sp]));
@@ -507,7 +745,9 @@ export class HubService {
 
     const studentAllowedOrgIds = new Set<string>();
     for (const org of orgs) {
-      if (org.type === 'LSG') studentAllowedOrgIds.add(org.id);
+      if (org.type === 'LSG' || org.type === 'COUNCIL') {
+        studentAllowedOrgIds.add(org.id);
+      }
     }
     if (user.studentEnrollment?.organizationId) {
       studentAllowedOrgIds.add(user.studentEnrollment.organizationId);
@@ -559,24 +799,230 @@ export class HubService {
       };
     });
 
+    const myStudentNoLower =
+      user.studentProfile?.student_no?.toLowerCase() ?? null;
+    const studentOrgByNo = new Map(
+      rawStudentOrgs.map((s) => [s.student_no.toLowerCase(), s.organization_id]),
+    );
+
+    const clearanceEvents = [...rawClearanceEvents]
+      .filter((ev) => isStaff || studentAllowedOrgIds.has(ev.organization_id))
+      .sort((a, b) =>
+        (b.event_date ?? b.created_at).localeCompare(
+          a.event_date ?? a.created_at,
+        ),
+      )
+      .map((ev) => {
+        const org = orgsMap.get(ev.organization_id) ?? null;
+        const evOverrides = rawEventClearances.filter(
+          (ec) => ec.event_id === ev.id,
+        );
+        const myRecord = evOverrides.find(
+          (ec) =>
+            ec.user_id === user.id ||
+            (myStudentNoLower &&
+              ec.student_no?.toLowerCase() === myStudentNoLower),
+        );
+
+        const eligibleCount =
+          org?.type === 'LSG' || org?.type === 'COUNCIL'
+            ? rawStudentOrgs.length
+            : rawStudentOrgs.filter(
+                (s) => s.organization_id === ev.organization_id,
+              ).length;
+
+        const explicitBlocked = evOverrides.filter(
+          (ec) => ec.status === 'BLOCKED',
+        ).length;
+        const explicitCleared = evOverrides.filter(
+          (ec) => ec.status === 'CLEARED',
+        ).length;
+
+        const blockedCount =
+          ev.default_status === 'CLEARED'
+            ? explicitBlocked
+            : Math.max(0, eligibleCount - explicitCleared);
+        const clearedCount =
+          ev.default_status === 'CLEARED'
+            ? Math.max(0, eligibleCount - explicitBlocked)
+            : explicitCleared;
+
+        return {
+          ...ev,
+          organization: org,
+          createdByName:
+            usersMap.get(ev.created_by)?.full_name ?? 'Council Officer',
+          myStatus: myRecord ? myRecord.status : ev.default_status,
+          myRemarks: myRecord?.remarks ?? null,
+          myUpdatedAt: myRecord?.updated_at ?? null,
+          myUpdatedByName: myRecord
+            ? (usersMap.get(myRecord.updated_by)?.full_name ?? 'Council Officer')
+            : null,
+          eligibleCount: isStaff ? eligibleCount : undefined,
+          clearedCount: isStaff ? clearedCount : undefined,
+          blockedCount: isStaff ? blockedCount : undefined,
+        };
+      });
+
+    const activeEventMap = new Map(rawClearanceEvents.map((e) => [e.id, e]));
+    const visibleEventClearances = (
+      isStaff
+        ? rawEventClearances.filter((ec) => activeEventMap.has(ec.event_id))
+        : rawEventClearances.filter(
+            (ec) =>
+              activeEventMap.has(ec.event_id) &&
+              (ec.user_id === user.id ||
+                (myStudentNoLower &&
+                  ec.student_no?.toLowerCase() === myStudentNoLower)),
+          )
+    )
+      .sort((a, b) => b.updated_at.localeCompare(a.updated_at))
+      .map((ec) => {
+        const student = usersMap.get(ec.user_id);
+        const studentProfile = profilesByUser.get(ec.user_id);
+        const ev = activeEventMap.get(ec.event_id) ?? null;
+        return {
+          ...ec,
+          eventTitle: ev?.title ?? 'Event',
+          semester: ev?.semester ?? '',
+          student: student
+            ? {
+                id: student.id,
+                fullName: student.full_name,
+                email: student.email,
+                studentNo: ec.student_no ?? studentProfile?.student_no ?? null,
+              }
+            : null,
+          updatedByName:
+            usersMap.get(ec.updated_by)?.full_name ?? 'Council Officer',
+        };
+      });
+
+    const getSupabaseStudentEventSummary = (
+      targetUserId: string,
+      targetStudentNo: string | null,
+      semester: string,
+    ) => {
+      const approvedOrgIds = new Set<string>();
+      for (const org of orgs) {
+        if (org.type === 'LSG' || org.type === 'COUNCIL') {
+          approvedOrgIds.add(org.id);
+        }
+      }
+      if (targetUserId === user.id && user.studentEnrollment?.organizationId) {
+        approvedOrgIds.add(user.studentEnrollment.organizationId);
+      } else if (targetStudentNo) {
+        const orgId = studentOrgByNo.get(targetStudentNo.toLowerCase());
+        if (orgId) approvedOrgIds.add(orgId);
+      }
+      for (const m of rawMemberships) {
+        if (m.user_id === targetUserId && m.status === 'APPROVED') {
+          approvedOrgIds.add(m.organization_id);
+        }
+      }
+
+      const applicable = rawClearanceEvents.filter(
+        (ev) =>
+          approvedOrgIds.has(ev.organization_id) &&
+          ev.semester.toLowerCase() === semester.toLowerCase(),
+      );
+      const blockedEvents: Array<{
+        eventId: string;
+        title: string;
+        remarks: string | null;
+      }> = [];
+      let clearedEventsCount = 0;
+
+      for (const ev of applicable) {
+        const rec = rawEventClearances.find(
+          (ec) =>
+            ec.event_id === ev.id &&
+            (ec.user_id === targetUserId ||
+              (targetStudentNo &&
+                ec.student_no?.toLowerCase() ===
+                  targetStudentNo.toLowerCase())),
+        );
+        const st = rec ? rec.status : ev.default_status;
+        if (st === 'BLOCKED') {
+          blockedEvents.push({
+            eventId: ev.id,
+            title: ev.title,
+            remarks: rec?.remarks ?? null,
+          });
+        } else {
+          clearedEventsCount += 1;
+        }
+      }
+
+      return {
+        totalEvents: applicable.length,
+        clearedEventsCount,
+        blockedEvents,
+      };
+    };
+
     const clearances = rawClearances.map((c) => {
       const student = usersMap.get(c.user_id);
       const studentProfile = profilesByUser.get(c.user_id);
       const issuer = usersMap.get(c.issued_by);
+      const studentNo = studentProfile?.student_no ?? null;
+      const eventSummary = getSupabaseStudentEventSummary(
+        c.user_id,
+        studentNo,
+        c.semester,
+      );
+      const alignedStatus =
+        eventSummary.blockedEvents.length > 0 ? 'HOLD' : c.status;
       return {
         ...c,
+        status: alignedStatus,
         college: collegesMap.get(c.college_id) ?? null,
         student: student
           ? {
               id: student.id,
               fullName: student.full_name,
               email: student.email,
-              studentNo: studentProfile?.student_no ?? null,
+              studentNo,
             }
           : null,
         issuedByName: issuer?.full_name ?? 'Council Officer',
+        eventSummary,
       };
     });
+
+    if (
+      !isStaff &&
+      clearanceEvents.length > 0 &&
+      !clearances.some((c) => c.user_id === user.id)
+    ) {
+      const targetSemester = clearanceEvents[0].semester;
+      const eventSummary = getSupabaseStudentEventSummary(
+        user.id,
+        user.studentProfile?.student_no ?? null,
+        targetSemester,
+      );
+      clearances.unshift({
+        id: `virtual-${user.id}`,
+        user_id: user.id,
+        college_id:
+          user.college?.id ||
+          colleges[0]?.id ||
+          '11111111-1111-4111-8111-111111111111',
+        semester: targetSemester,
+        status: eventSummary.blockedEvents.length > 0 ? 'HOLD' : 'CLEARED',
+        issued_by: clearanceEvents[0].created_by,
+        issued_at: clearanceEvents[0].created_at,
+        college: user.college || colleges[0] || null,
+        student: {
+          id: user.id,
+          fullName: user.fullName,
+          email: user.email,
+          studentNo: user.studentProfile?.student_no ?? null,
+        },
+        issuedByName: clearanceEvents[0].createdByName,
+        eventSummary,
+      });
+    }
 
     const directoryUsers = isStaff
       ? users.map((u) => ({
@@ -597,6 +1043,8 @@ export class HubService {
       feeItems,
       payments,
       clearances,
+      clearanceEvents,
+      eventClearances: visibleEventClearances,
       directoryUsers,
     };
   }
@@ -1052,6 +1500,906 @@ export class HubService {
     return { payment, receipt };
   }
 
+  async createClearanceEvent(
+    user: AuthenticatedUser,
+    dto: CreateClearanceEventDto,
+  ) {
+    this.assertStaff(user);
+    const collegeId = user.college?.id || this.demoStore.colleges[0]?.id;
+    if (!collegeId) {
+      throw new BadRequestException('A valid college_id is required.');
+    }
+
+    const defaultStatus: EventClearanceStatus = dto.defaultStatus || 'CLEARED';
+    const now = new Date().toISOString();
+
+    if (this.supabaseService.isConfigured()) {
+      const admin = this.supabaseService.getAdminClient();
+      const { data, error } = await admin
+        .from('clearance_events')
+        .insert({
+          college_id: collegeId,
+          organization_id: dto.organizationId,
+          title: dto.title.trim(),
+          description: dto.description?.trim() || null,
+          event_date: dto.eventDate?.trim() || null,
+          semester: dto.semester.trim(),
+          default_status: defaultStatus,
+          is_active: true,
+          created_by: user.id,
+          created_at: now,
+        })
+        .select('*')
+        .single();
+      if (error) throw new BadRequestException(error.message);
+
+      if (defaultStatus === 'BLOCKED') {
+        const { data: existingClearances } = await admin
+          .from('clearances')
+          .select('user_id')
+          .ilike('semester', dto.semester.trim());
+        for (const row of (existingClearances || []) as Array<{
+          user_id: string;
+        }>) {
+          const { data: sp } = await admin
+            .from('student_profiles')
+            .select('student_no')
+            .eq('user_id', row.user_id)
+            .maybeSingle();
+          await this.syncSupabaseSemesterClearance(
+            user.id,
+            row.user_id,
+            (sp?.student_no as string | null) ?? null,
+            collegeId,
+            dto.semester.trim(),
+          );
+        }
+      }
+
+      this.notifyRealtime('clearances');
+      return data;
+    }
+
+    const org = this.demoStore.organizations.find(
+      (o) => o.id === dto.organizationId,
+    );
+    if (!org) {
+      throw new NotFoundException('Selected organization not found.');
+    }
+
+    const record: ClearanceEventRecord = {
+      id: this.demoStore.nextId(),
+      college_id: org.college_id || collegeId,
+      organization_id: dto.organizationId,
+      title: dto.title.trim(),
+      description: dto.description?.trim() || null,
+      event_date: dto.eventDate?.trim() || null,
+      semester: dto.semester.trim(),
+      default_status: defaultStatus,
+      is_active: true,
+      created_by: user.id,
+      created_at: now,
+    };
+    this.demoStore.clearanceEvents.unshift(record);
+
+    for (const c of [...this.demoStore.clearances]) {
+      if (c.semester.toLowerCase() === record.semester.toLowerCase()) {
+        const sp = this.demoStore.studentProfiles.find(
+          (p) => p.user_id === c.user_id,
+        );
+        this.syncDemoSemesterClearance(
+          user.id,
+          c.user_id,
+          sp?.student_no ?? null,
+          c.college_id,
+          c.semester,
+        );
+      }
+    }
+
+    this.demoStore.persist();
+    this.notifyRealtime('clearances');
+    return record;
+  }
+
+  async deleteClearanceEvent(user: AuthenticatedUser, id: string) {
+    this.assertStaff(user);
+
+    if (this.supabaseService.isConfigured()) {
+      const admin = this.supabaseService.getAdminClient();
+      const { data: ev } = await admin
+        .from('clearance_events')
+        .select('id, semester, college_id')
+        .eq('id', id)
+        .maybeSingle();
+      if (!ev) throw new NotFoundException('Clearance event not found.');
+
+      const { data: affected } = await admin
+        .from('event_clearances')
+        .select('user_id, student_no')
+        .eq('event_id', id);
+
+      const { error } = await admin
+        .from('clearance_events')
+        .update({ is_active: false })
+        .eq('id', id);
+      if (error) throw new BadRequestException(error.message);
+
+      for (const row of (affected || []) as Array<{
+        user_id: string;
+        student_no: string | null;
+      }>) {
+        await this.syncSupabaseSemesterClearance(
+          user.id,
+          row.user_id,
+          row.student_no,
+          ev.college_id as string,
+          ev.semester as string,
+        );
+      }
+
+      this.notifyRealtime('clearances');
+      return { deleted: true };
+    }
+
+    const target = this.demoStore.clearanceEvents.find((e) => e.id === id);
+    if (!target) throw new NotFoundException('Clearance event not found.');
+    target.is_active = false;
+
+    for (const c of [...this.demoStore.clearances]) {
+      if (c.semester.toLowerCase() === target.semester.toLowerCase()) {
+        const sp = this.demoStore.studentProfiles.find(
+          (p) => p.user_id === c.user_id,
+        );
+        this.syncDemoSemesterClearance(
+          user.id,
+          c.user_id,
+          sp?.student_no ?? null,
+          c.college_id,
+          c.semester,
+        );
+      }
+    }
+
+    this.demoStore.persist();
+    this.notifyRealtime('clearances');
+    return { deleted: true };
+  }
+
+  async listEventClearanceRoster(
+    user: AuthenticatedUser,
+    eventId: string,
+    params: {
+      program?: string;
+      year?: string;
+      status?: string;
+      search?: string;
+      page?: number;
+      limit?: number;
+    },
+  ) {
+    this.assertStaff(user);
+    const page = Math.max(1, params.page || 1);
+    const limit = Math.min(100, Math.max(10, params.limit || 25));
+    const programFilter =
+      params.program && params.program !== 'ALL'
+        ? params.program.toUpperCase()
+        : null;
+    const yearFilter =
+      params.year && params.year !== 'ALL' ? params.year : null;
+    const statusFilter =
+      params.status && params.status !== 'ALL'
+        ? (params.status.toUpperCase() as EventClearanceStatus)
+        : null;
+    const search = params.search?.trim().toLowerCase() || '';
+
+    if (this.supabaseService.isConfigured()) {
+      const admin = this.supabaseService.getAdminClient();
+      const { data: evRow } = await admin
+        .from('clearance_events')
+        .select('*')
+        .eq('id', eventId)
+        .maybeSingle();
+      if (!evRow) throw new NotFoundException('Clearance event not found.');
+      const event = evRow as ClearanceEventRecord;
+
+      const [orgsRes, overridesRes, usersRes, profilesRes, studentsRes] =
+        await Promise.all([
+          admin.from('organizations').select('id, name, type'),
+          admin.from('event_clearances').select('*').eq('event_id', eventId),
+          admin.from('users').select('id, full_name'),
+          admin.from('student_profiles').select('user_id, student_no'),
+          admin
+            .from('students')
+            .select(
+              'id, student_no, full_name, program, year_level, organization_id, user_id, is_active',
+            )
+            .order('full_name', { ascending: true })
+            .limit(5000),
+        ]);
+
+      const orgs = (orgsRes.data || []) as Array<{
+        id: string;
+        name: string;
+        type: string;
+      }>;
+      const orgMap = new Map(orgs.map((o) => [o.id, o]));
+      const eventOrg = orgMap.get(event.organization_id);
+      const isCollegeWide =
+        eventOrg?.type === 'LSG' || eventOrg?.type === 'COUNCIL';
+
+      const usersNameMap = new Map(
+        ((usersRes.data || []) as Array<{ id: string; full_name: string }>).map(
+          (u) => [u.id, u.full_name],
+        ),
+      );
+      const userIdByStudentNo = new Map(
+        (
+          (profilesRes.data || []) as Array<{
+            user_id: string;
+            student_no: string | null;
+          }>
+        )
+          .filter((p) => Boolean(p.student_no))
+          .map((p) => [p.student_no!.toLowerCase(), p.user_id]),
+      );
+
+      const overrides = (overridesRes.data || []) as EventClearanceRecord[];
+      const overrideByNo = new Map<string, EventClearanceRecord>();
+      const overrideByUser = new Map<string, EventClearanceRecord>();
+      for (const ov of overrides) {
+        if (ov.student_no) overrideByNo.set(ov.student_no.toLowerCase(), ov);
+        if (ov.user_id) overrideByUser.set(ov.user_id, ov);
+      }
+
+      const eligibleStudents = (
+        (studentsRes.data || []) as StudentMasterRecord[]
+      ).filter(
+        (s) => isCollegeWide || s.organization_id === event.organization_id,
+      );
+
+      let clearedCount = 0;
+      let blockedCount = 0;
+
+      const enriched = eligibleStudents.map((s) => {
+        const resolvedUserId =
+          s.user_id || userIdByStudentNo.get(s.student_no.toLowerCase()) || null;
+        const ov =
+          overrideByNo.get(s.student_no.toLowerCase()) ||
+          (resolvedUserId ? overrideByUser.get(resolvedUserId) : undefined);
+        const effectiveStatus: EventClearanceStatus = ov
+          ? ov.status
+          : event.default_status;
+        if (effectiveStatus === 'CLEARED') clearedCount += 1;
+        else blockedCount += 1;
+
+        return {
+          studentId: s.id,
+          userId: resolvedUserId,
+          studentNo: s.student_no,
+          fullName: s.full_name,
+          program: s.program,
+          yearLevel: s.year_level,
+          organizationName: orgMap.get(s.organization_id)?.name ?? s.program,
+          status: effectiveStatus,
+          remarks: ov?.remarks ?? null,
+          updatedAt: ov?.updated_at ?? null,
+          updatedByName: ov
+            ? (usersNameMap.get(ov.updated_by) ?? 'Council Officer')
+            : null,
+          hasExplicitRecord: Boolean(ov),
+        };
+      });
+
+      const filtered = enriched.filter((row) => {
+        if (programFilter && row.program !== programFilter) return false;
+        if (yearFilter && row.yearLevel !== yearFilter) return false;
+        if (statusFilter && row.status !== statusFilter) return false;
+        if (
+          search &&
+          !row.studentNo.toLowerCase().includes(search) &&
+          !row.fullName.toLowerCase().includes(search)
+        ) {
+          return false;
+        }
+        return true;
+      });
+
+      const totalFiltered = filtered.length;
+      const start = (page - 1) * limit;
+
+      return {
+        event,
+        counts: {
+          totalEligible: eligibleStudents.length,
+          clearedCount,
+          blockedCount,
+        },
+        items: filtered.slice(start, start + limit),
+        totalFiltered,
+        page,
+        limit,
+        totalPages: Math.max(1, Math.ceil(totalFiltered / limit)),
+      };
+    }
+
+    const event = this.demoStore.clearanceEvents.find(
+      (e) => e.id === eventId && e.is_active,
+    );
+    if (!event) throw new NotFoundException('Clearance event not found.');
+
+    const orgMap = new Map(
+      this.demoStore.organizations.map((o) => [o.id, o]),
+    );
+    const eventOrg = orgMap.get(event.organization_id);
+    const isCollegeWide =
+      eventOrg?.type === 'LSG' || eventOrg?.type === 'COUNCIL';
+
+    const usersNameMap = new Map(
+      this.demoStore.users.map((u) => [u.id, u.full_name]),
+    );
+    const userIdByStudentNo = new Map(
+      this.demoStore.studentProfiles
+        .filter((sp) => Boolean(sp.student_no))
+        .map((sp) => [sp.student_no!.toLowerCase(), sp.user_id]),
+    );
+
+    const overrides = this.demoStore.eventClearances.filter(
+      (ec) => ec.event_id === eventId,
+    );
+    const overrideByNo = new Map<string, EventClearanceRecord>();
+    const overrideByUser = new Map<string, EventClearanceRecord>();
+    for (const ov of overrides) {
+      if (ov.student_no) overrideByNo.set(ov.student_no.toLowerCase(), ov);
+      if (ov.user_id) overrideByUser.set(ov.user_id, ov);
+    }
+
+    const eligibleStudents = this.demoStore.students.filter(
+      (s) => isCollegeWide || s.organization_id === event.organization_id,
+    );
+
+    let clearedCount = 0;
+    let blockedCount = 0;
+
+    const enriched = eligibleStudents.map((s) => {
+      const resolvedUserId =
+        userIdByStudentNo.get(s.student_no.toLowerCase()) || null;
+      const ov =
+        overrideByNo.get(s.student_no.toLowerCase()) ||
+        (resolvedUserId ? overrideByUser.get(resolvedUserId) : undefined);
+      const effectiveStatus: EventClearanceStatus = ov
+        ? ov.status
+        : event.default_status;
+      if (effectiveStatus === 'CLEARED') clearedCount += 1;
+      else blockedCount += 1;
+
+      return {
+        studentId: s.id,
+        userId: resolvedUserId,
+        studentNo: s.student_no,
+        fullName: s.full_name,
+        program: s.program,
+        yearLevel: s.year_level,
+        organizationName: orgMap.get(s.organization_id)?.name ?? s.program,
+        status: effectiveStatus,
+        remarks: ov?.remarks ?? null,
+        updatedAt: ov?.updated_at ?? null,
+        updatedByName: ov
+          ? (usersNameMap.get(ov.updated_by) ?? 'Council Officer')
+          : null,
+        hasExplicitRecord: Boolean(ov),
+      };
+    });
+
+    const filtered = enriched.filter((row) => {
+      if (programFilter && row.program !== programFilter) return false;
+      if (yearFilter && row.yearLevel !== yearFilter) return false;
+      if (statusFilter && row.status !== statusFilter) return false;
+      if (
+        search &&
+        !row.studentNo.toLowerCase().includes(search) &&
+        !row.fullName.toLowerCase().includes(search)
+      ) {
+        return false;
+      }
+      return true;
+    });
+
+    const totalFiltered = filtered.length;
+    const start = (page - 1) * limit;
+
+    return {
+      event,
+      counts: {
+        totalEligible: eligibleStudents.length,
+        clearedCount,
+        blockedCount,
+      },
+      items: filtered.slice(start, start + limit),
+      totalFiltered,
+      page,
+      limit,
+      totalPages: Math.max(1, Math.ceil(totalFiltered / limit)),
+    };
+  }
+
+  async setStudentEventClearance(
+    user: AuthenticatedUser,
+    eventId: string,
+    dto: SetEventClearanceDto,
+  ) {
+    this.assertStaff(user);
+    if (!dto.userId?.trim() && !dto.studentNo?.trim()) {
+      throw new BadRequestException(
+        'Either userId or studentNo must be provided.',
+      );
+    }
+
+    const now = new Date().toISOString();
+    const cleanRemarks = dto.remarks?.trim() || null;
+
+    if (this.supabaseService.isConfigured()) {
+      const admin = this.supabaseService.getAdminClient();
+      const { data: evRow } = await admin
+        .from('clearance_events')
+        .select('*')
+        .eq('id', eventId)
+        .eq('is_active', true)
+        .maybeSingle();
+      if (!evRow) throw new NotFoundException('Clearance event not found.');
+      const event = evRow as ClearanceEventRecord;
+
+      const resolved = await this.resolveOrProvisionSupabaseStudent({
+        userId: dto.userId,
+        studentNo: dto.studentNo,
+        collegeId: event.college_id,
+      });
+
+      const { data: existing } = await admin
+        .from('event_clearances')
+        .select('id')
+        .eq('event_id', eventId)
+        .eq('user_id', resolved.userId)
+        .maybeSingle();
+
+      let savedRecord: EventClearanceRecord;
+      if (existing) {
+        const { data, error } = await admin
+          .from('event_clearances')
+          .update({
+            student_no: resolved.studentNo,
+            status: dto.status,
+            remarks: cleanRemarks,
+            updated_by: user.id,
+            updated_at: now,
+          })
+          .eq('id', existing.id)
+          .select('*')
+          .single();
+        if (error) throw new BadRequestException(error.message);
+        savedRecord = data as EventClearanceRecord;
+      } else {
+        const { data, error } = await admin
+          .from('event_clearances')
+          .insert({
+            event_id: eventId,
+            user_id: resolved.userId,
+            student_no: resolved.studentNo,
+            status: dto.status,
+            remarks: cleanRemarks,
+            updated_by: user.id,
+            updated_at: now,
+          })
+          .select('*')
+          .single();
+        if (error) throw new BadRequestException(error.message);
+        savedRecord = data as EventClearanceRecord;
+      }
+
+      await this.syncSupabaseSemesterClearance(
+        user.id,
+        resolved.userId,
+        resolved.studentNo,
+        event.college_id,
+        event.semester,
+      );
+
+      this.notifyRealtime('clearances');
+      return savedRecord;
+    }
+
+    const event = this.demoStore.clearanceEvents.find(
+      (e) => e.id === eventId && e.is_active,
+    );
+    if (!event) throw new NotFoundException('Clearance event not found.');
+
+    const resolved = this.resolveOrProvisionDemoStudent({
+      userId: dto.userId,
+      studentNo: dto.studentNo,
+    });
+
+    const existing = this.demoStore.eventClearances.find(
+      (ec) =>
+        ec.event_id === eventId &&
+        (ec.user_id === resolved.userId ||
+          (resolved.studentNo &&
+            ec.student_no?.toLowerCase() === resolved.studentNo.toLowerCase())),
+    );
+
+    let savedRecord: EventClearanceRecord;
+    if (existing) {
+      existing.user_id = resolved.userId;
+      existing.student_no = resolved.studentNo;
+      existing.status = dto.status;
+      existing.remarks = cleanRemarks;
+      existing.updated_by = user.id;
+      existing.updated_at = now;
+      savedRecord = existing;
+    } else {
+      savedRecord = {
+        id: this.demoStore.nextId(),
+        event_id: eventId,
+        user_id: resolved.userId,
+        student_no: resolved.studentNo,
+        status: dto.status,
+        remarks: cleanRemarks,
+        updated_by: user.id,
+        updated_at: now,
+      };
+      this.demoStore.eventClearances.unshift(savedRecord);
+    }
+
+    this.syncDemoSemesterClearance(
+      user.id,
+      resolved.userId,
+      resolved.studentNo,
+      event.college_id,
+      event.semester,
+    );
+    this.demoStore.persist();
+    this.notifyRealtime('clearances');
+    return savedRecord;
+  }
+
+  private resolveOrProvisionDemoStudent(input: {
+    userId?: string;
+    studentNo?: string;
+  }): { userId: string; studentNo: string | null } {
+    if (input.studentNo?.trim()) {
+      const provisioned = this.demoStore.ensureUserForStudent(
+        input.studentNo.trim(),
+      );
+      if (provisioned) {
+        const sp = this.demoStore.studentProfiles.find(
+          (p) => p.user_id === provisioned.id,
+        );
+        return {
+          userId: provisioned.id,
+          studentNo: sp?.student_no ?? input.studentNo.trim(),
+        };
+      }
+    }
+
+    if (input.userId?.trim()) {
+      const directUser = this.demoStore.users.find(
+        (u) => u.id === input.userId!.trim(),
+      );
+      if (directUser) {
+        const sp = this.demoStore.studentProfiles.find(
+          (p) => p.user_id === directUser.id,
+        );
+        return { userId: directUser.id, studentNo: sp?.student_no ?? null };
+      }
+
+      const masterById = this.demoStore.students.find(
+        (s) => s.id === input.userId!.trim(),
+      );
+      if (masterById) {
+        const provisioned = this.demoStore.ensureUserForStudent(
+          masterById.student_no,
+        );
+        if (provisioned) {
+          return {
+            userId: provisioned.id,
+            studentNo: masterById.student_no,
+          };
+        }
+      }
+    }
+
+    throw new NotFoundException(
+      'Student not found in CCIS directory or enrollment roster.',
+    );
+  }
+
+  private async resolveOrProvisionSupabaseStudent(input: {
+    userId?: string;
+    studentNo?: string;
+    collegeId: string;
+  }): Promise<{ userId: string; studentNo: string | null }> {
+    const admin = this.supabaseService.getAdminClient();
+
+    if (input.userId?.trim()) {
+      const { data: u } = await admin
+        .from('users')
+        .select('id')
+        .eq('id', input.userId.trim())
+        .maybeSingle();
+      if (u?.id) {
+        const { data: sp } = await admin
+          .from('student_profiles')
+          .select('student_no')
+          .eq('user_id', u.id)
+          .maybeSingle();
+        return {
+          userId: u.id as string,
+          studentNo: (sp?.student_no as string | null) ?? input.studentNo?.trim() ?? null,
+        };
+      }
+    }
+
+    const searchNo = input.studentNo?.trim();
+    const { data: masterRow } = searchNo
+      ? await admin
+          .from('students')
+          .select('*')
+          .ilike('student_no', searchNo)
+          .maybeSingle()
+      : input.userId?.trim()
+        ? await admin
+            .from('students')
+            .select('*')
+            .eq('id', input.userId.trim())
+            .maybeSingle()
+        : { data: null };
+
+    if (masterRow) {
+      const master = masterRow as StudentMasterRecord;
+      if (master.user_id) {
+        return { userId: master.user_id, studentNo: master.student_no };
+      }
+
+      const { data: existingSp } = await admin
+        .from('student_profiles')
+        .select('user_id')
+        .ilike('student_no', master.student_no)
+        .maybeSingle();
+      if (existingSp?.user_id) {
+        return {
+          userId: existingSp.user_id as string,
+          studentNo: master.student_no,
+        };
+      }
+
+      const email = `${master.student_no.toLowerCase()}@carsu.edu.ph`;
+      const { data: byEmail } = await admin
+        .from('users')
+        .select('id')
+        .ilike('email', email)
+        .maybeSingle();
+
+      let targetUserId = byEmail?.id as string | undefined;
+      if (!targetUserId) {
+        const { data: created, error } = await admin
+          .from('users')
+          .insert({
+            email,
+            username: master.student_no,
+            full_name: master.full_name,
+            role: 'STUDENT',
+            college_id: master.college_id || input.collegeId,
+            is_active: true,
+            password_hash: null,
+          })
+          .select('id')
+          .single();
+        if (error || !created) {
+          throw new BadRequestException(
+            error?.message || 'Unable to provision student record.',
+          );
+        }
+        targetUserId = created.id as string;
+      }
+
+      await admin.from('student_profiles').upsert(
+        {
+          user_id: targetUserId,
+          student_no: master.student_no,
+          region_code: '160000000',
+          region_name: 'Caraga Region (Region XIII)',
+          province_code: '160200000',
+          province_name: 'Agusan del Norte',
+          city_code: '8600',
+          city_name: 'Butuan City',
+          barangay_code: '160202003',
+          barangay_name: 'Ampayon',
+        },
+        { onConflict: 'user_id' },
+      );
+
+      await admin
+        .from('students')
+        .update({ user_id: targetUserId })
+        .eq('id', master.id);
+
+      return { userId: targetUserId, studentNo: master.student_no };
+    }
+
+    throw new NotFoundException(
+      'Student not found in CCIS directory or enrollment roster.',
+    );
+  }
+
+  private getDemoBlockingEventsForStudent(
+    targetUserId: string,
+    targetStudentNo: string | null,
+    semester: string,
+  ): ClearanceEventRecord[] {
+    const master = targetStudentNo
+      ? this.demoStore.findStudentMasterByNo(targetStudentNo)
+      : null;
+    const allowedOrgIds = new Set<string>();
+    for (const org of this.demoStore.organizations) {
+      if (org.type === 'LSG' || org.type === 'COUNCIL') {
+        allowedOrgIds.add(org.id);
+      }
+    }
+    if (master?.organization_id) allowedOrgIds.add(master.organization_id);
+    for (const m of this.demoStore.memberships) {
+      if (m.user_id === targetUserId && m.status === 'APPROVED') {
+        allowedOrgIds.add(m.organization_id);
+      }
+    }
+
+    return this.demoStore.clearanceEvents.filter((ev) => {
+      if (
+        !ev.is_active ||
+        !allowedOrgIds.has(ev.organization_id) ||
+        ev.semester.toLowerCase() !== semester.trim().toLowerCase()
+      ) {
+        return false;
+      }
+      const ov = this.demoStore.eventClearances.find(
+        (ec) =>
+          ec.event_id === ev.id &&
+          (ec.user_id === targetUserId ||
+            (targetStudentNo &&
+              ec.student_no?.toLowerCase() === targetStudentNo.toLowerCase())),
+      );
+      const effective = ov ? ov.status : ev.default_status;
+      return effective === 'BLOCKED';
+    });
+  }
+
+  private syncDemoSemesterClearance(
+    issuerUserId: string,
+    targetUserId: string,
+    targetStudentNo: string | null,
+    collegeId: string,
+    semester: string,
+  ): void {
+    const blocking = this.getDemoBlockingEventsForStudent(
+      targetUserId,
+      targetStudentNo,
+      semester,
+    );
+    const nextStatus = blocking.length > 0 ? 'HOLD' : 'CLEARED';
+    const now = new Date().toISOString();
+
+    const existing = this.demoStore.clearances.find(
+      (c) =>
+        c.user_id === targetUserId &&
+        c.college_id === collegeId &&
+        c.semester.toLowerCase() === semester.trim().toLowerCase(),
+    );
+
+    if (existing) {
+      existing.status = nextStatus;
+      existing.issued_by = issuerUserId;
+      existing.issued_at = now;
+    } else {
+      this.demoStore.clearances.unshift({
+        id: this.demoStore.nextId(),
+        user_id: targetUserId,
+        college_id: collegeId,
+        semester: semester.trim(),
+        status: nextStatus,
+        issued_by: issuerUserId,
+        issued_at: now,
+      });
+    }
+  }
+
+  private async syncSupabaseSemesterClearance(
+    issuerUserId: string,
+    targetUserId: string,
+    targetStudentNo: string | null,
+    collegeId: string,
+    semester: string,
+  ): Promise<void> {
+    const admin = this.supabaseService.getAdminClient();
+    const [orgsRes, eventsRes, overridesRes, memsRes, masterRes] =
+      await Promise.all([
+        admin.from('organizations').select('id, type'),
+        admin
+          .from('clearance_events')
+          .select('*')
+          .eq('is_active', true)
+          .ilike('semester', semester.trim()),
+        admin.from('event_clearances').select('*').eq('user_id', targetUserId),
+        admin
+          .from('memberships')
+          .select('organization_id')
+          .eq('user_id', targetUserId)
+          .eq('status', 'APPROVED'),
+        targetStudentNo
+          ? admin
+              .from('students')
+              .select('organization_id')
+              .ilike('student_no', targetStudentNo)
+              .maybeSingle()
+          : Promise.resolve({ data: null }),
+      ]);
+
+    const allowedOrgIds = new Set<string>();
+    for (const o of (orgsRes.data || []) as Array<{
+      id: string;
+      type: string;
+    }>) {
+      if (o.type === 'LSG' || o.type === 'COUNCIL') allowedOrgIds.add(o.id);
+    }
+    if (masterRes.data?.organization_id) {
+      allowedOrgIds.add(masterRes.data.organization_id as string);
+    }
+    for (const m of (memsRes.data || []) as Array<{
+      organization_id: string;
+    }>) {
+      allowedOrgIds.add(m.organization_id);
+    }
+
+    const overrides = (overridesRes.data || []) as EventClearanceRecord[];
+    const applicableEvents = (
+      (eventsRes.data || []) as ClearanceEventRecord[]
+    ).filter((ev) => allowedOrgIds.has(ev.organization_id));
+
+    const hasBlocked = applicableEvents.some((ev) => {
+      const ov = overrides.find((ec) => ec.event_id === ev.id);
+      const effective = ov ? ov.status : ev.default_status;
+      return effective === 'BLOCKED';
+    });
+
+    const nextStatus = hasBlocked ? 'HOLD' : 'CLEARED';
+    const now = new Date().toISOString();
+
+    const { data: existing } = await admin
+      .from('clearances')
+      .select('id')
+      .eq('user_id', targetUserId)
+      .eq('college_id', collegeId)
+      .ilike('semester', semester.trim())
+      .maybeSingle();
+
+    if (existing) {
+      await admin
+        .from('clearances')
+        .update({
+          status: nextStatus,
+          issued_by: issuerUserId,
+          issued_at: now,
+        })
+        .eq('id', existing.id);
+    } else {
+      await admin.from('clearances').insert({
+        user_id: targetUserId,
+        college_id: collegeId,
+        semester: semester.trim(),
+        status: nextStatus,
+        issued_by: issuerUserId,
+        issued_at: now,
+      });
+    }
+  }
+
   async upsertClearance(user: AuthenticatedUser, dto: UpsertClearanceDto) {
     this.assertStaff(user);
     const collegeId =
@@ -1067,6 +2415,73 @@ export class HubService {
 
     if (this.supabaseService.isConfigured()) {
       const admin = this.supabaseService.getAdminClient();
+      if (dto.status === 'CLEARED') {
+        const { data: sp } = await admin
+          .from('student_profiles')
+          .select('student_no')
+          .eq('user_id', dto.userId)
+          .maybeSingle();
+        const studentNo = (sp?.student_no as string | null) ?? null;
+        const [orgsRes, eventsRes, overridesRes, memsRes, masterRes] =
+          await Promise.all([
+            admin.from('organizations').select('id, type'),
+            admin
+              .from('clearance_events')
+              .select('*')
+              .eq('is_active', true)
+              .ilike('semester', dto.semester.trim()),
+            admin
+              .from('event_clearances')
+              .select('*')
+              .eq('user_id', dto.userId),
+            admin
+              .from('memberships')
+              .select('organization_id')
+              .eq('user_id', dto.userId)
+              .eq('status', 'APPROVED'),
+            studentNo
+              ? admin
+                  .from('students')
+                  .select('organization_id')
+                  .ilike('student_no', studentNo)
+                  .maybeSingle()
+              : Promise.resolve({ data: null }),
+          ]);
+
+        const allowedOrgIds = new Set<string>();
+        for (const o of (orgsRes.data || []) as Array<{
+          id: string;
+          type: string;
+        }>) {
+          if (o.type === 'LSG' || o.type === 'COUNCIL') allowedOrgIds.add(o.id);
+        }
+        if (masterRes.data?.organization_id) {
+          allowedOrgIds.add(masterRes.data.organization_id as string);
+        }
+        for (const m of (memsRes.data || []) as Array<{
+          organization_id: string;
+        }>) {
+          allowedOrgIds.add(m.organization_id);
+        }
+
+        const overrides = (overridesRes.data || []) as EventClearanceRecord[];
+        const blocking = (
+          (eventsRes.data || []) as ClearanceEventRecord[]
+        ).filter((ev) => {
+          if (!allowedOrgIds.has(ev.organization_id)) return false;
+          const ov = overrides.find((ec) => ec.event_id === ev.id);
+          return (ov ? ov.status : ev.default_status) === 'BLOCKED';
+        });
+
+        if (blocking.length > 0) {
+          throw new BadRequestException(
+            `Cannot sign CLEARED while student is BLOCKED in event(s): ${blocking
+              .map((b) => b.title)
+              .join(', ')}. Clear the student in those event(s) first.`,
+          );
+        }
+      }
+
       const { data: existing } = await admin
         .from('clearances')
         .select('id')
@@ -1087,6 +2502,7 @@ export class HubService {
           .select('*')
           .single();
         if (error) throw new BadRequestException(error.message);
+        this.notifyRealtime('clearances');
         return data;
       }
 
@@ -1103,7 +2519,26 @@ export class HubService {
         .select('*')
         .single();
       if (error) throw new BadRequestException(error.message);
+      this.notifyRealtime('clearances');
       return data;
+    }
+
+    if (dto.status === 'CLEARED') {
+      const sp = this.demoStore.studentProfiles.find(
+        (p) => p.user_id === dto.userId,
+      );
+      const blocking = this.getDemoBlockingEventsForStudent(
+        dto.userId,
+        sp?.student_no ?? null,
+        dto.semester,
+      );
+      if (blocking.length > 0) {
+        throw new BadRequestException(
+          `Cannot sign CLEARED while student is BLOCKED in event(s): ${blocking
+            .map((b) => b.title)
+            .join(', ')}. Clear the student in those event(s) first.`,
+        );
+      }
     }
 
     const existing = this.demoStore.clearances.find(
@@ -1118,6 +2553,7 @@ export class HubService {
       existing.issued_by = user.id;
       existing.issued_at = now;
       this.demoStore.persist();
+      this.notifyRealtime('clearances');
       return existing;
     }
 
@@ -1132,6 +2568,7 @@ export class HubService {
     };
     this.demoStore.clearances.unshift(record);
     this.demoStore.persist();
+    this.notifyRealtime('clearances');
     return record;
   }
 
