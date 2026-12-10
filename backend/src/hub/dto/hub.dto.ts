@@ -1,5 +1,6 @@
 import {
   IsArray,
+  IsBoolean,
   IsIn,
   IsInt,
   IsNotEmpty,
@@ -246,4 +247,55 @@ export class UpdateStudentProfileDto {
   @IsOptional()
   @IsString()
   barangayName?: string;
+
+  @IsOptional()
+  @IsInt()
+  @Min(0)
+  bannerIdx?: number;
+
+  @IsOptional()
+  @IsString()
+  hubStatus?: string;
+
+  @IsOptional()
+  @IsString()
+  tagline?: string;
+
+  @IsOptional()
+  @IsString()
+  bio?: string;
+
+  @IsOptional()
+  @IsBoolean()
+  is2FAEnabled?: boolean;
+
+  @IsOptional()
+  @IsString()
+  githubUrl?: string;
+
+  @IsOptional()
+  @IsString()
+  linkedinUrl?: string;
+}
+
+export class CreateStudentConcernDto {
+  @IsString()
+  @IsIn(['Concern', 'Feedback'])
+  type: 'Concern' | 'Feedback';
+
+  @IsString()
+  @IsNotEmpty()
+  category: string;
+
+  @IsString()
+  @IsNotEmpty()
+  subject: string;
+
+  @IsString()
+  @IsNotEmpty()
+  message: string;
+
+  @IsOptional()
+  @IsBoolean()
+  isAnonymous?: boolean;
 }

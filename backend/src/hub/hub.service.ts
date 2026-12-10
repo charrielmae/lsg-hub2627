@@ -21,6 +21,7 @@ import {
   SetEventClearanceDto,
   UpdateMembershipStatusDto,
   UpdateStudentProfileDto,
+  CreateStudentConcernDto,
   UpsertClearanceDto,
 } from './dto/hub.dto';
 import {
@@ -632,7 +633,7 @@ export class HubService {
       studentsOrgRes,
     ] = await Promise.all([
       admin.from('colleges').select('*'),
-      admin.from('users').select('id, google_id, email, full_name, role, college_id, is_active, created_at, username'),
+      admin.from('officers_table').select('id, google_id, email, full_name, role, college_id, is_active, created_at, username'),
       admin.from('student_profiles').select('*'),
       admin.from('organizations').select('*'),
       admin.from('org_officers').select('*'),
@@ -1707,7 +1708,7 @@ export class HubService {
         await Promise.all([
           admin.from('organizations').select('id, name, type'),
           admin.from('event_clearances').select('*').eq('event_id', eventId),
-          admin.from('users').select('id, full_name'),
+          admin.from('officers_table').select('id, full_name'),
           admin.from('student_profiles').select('user_id, student_no'),
           admin
             .from('students')
@@ -2121,7 +2122,7 @@ export class HubService {
 
     if (input.userId?.trim()) {
       const { data: u } = await admin
-        .from('users')
+        .from('officers_table')
         .select('id')
         .eq('id', input.userId.trim())
         .maybeSingle();
@@ -2173,7 +2174,7 @@ export class HubService {
 
       const email = `${master.student_no.toLowerCase()}@carsu.edu.ph`;
       const { data: byEmail } = await admin
-        .from('users')
+        .from('officers_table')
         .select('id')
         .ilike('email', email)
         .maybeSingle();
@@ -2181,7 +2182,7 @@ export class HubService {
       let targetUserId = byEmail?.id as string | undefined;
       if (!targetUserId) {
         const { data: created, error } = await admin
-          .from('users')
+          .from('officers_table')
           .insert({
             email,
             username: master.student_no,
@@ -2587,7 +2588,7 @@ export class HubService {
         }
         if (Object.keys(updates).length > 0) {
           const { error } = await admin
-            .from('users')
+            .from('officers_table')
             .update(updates)
             .eq('id', user.id);
           if (error) throw new BadRequestException(error.message);
@@ -2606,6 +2607,14 @@ export class HubService {
         city_name: dto.cityName?.trim() || null,
         barangay_code: dto.barangayCode?.trim() || null,
         barangay_name: dto.barangayName?.trim() || null,
+        banner_idx: dto.bannerIdx ?? 0,
+        hub_status: dto.hubStatus?.trim() || 'Active on Hub',
+        tagline: dto.tagline?.trim() || null,
+        bio: dto.bio?.trim() || null,
+        is_2fa_enabled: dto.is2FAEnabled ?? true,
+        github_url: dto.githubUrl?.trim() || null,
+        linkedin_url: dto.linkedinUrl?.trim() || null,
+        updated_at: new Date().toISOString(),
       };
 
       const { data: existingProfile } = await admin
@@ -2628,7 +2637,7 @@ export class HubService {
       }
 
       const { data: updatedUser } = await admin
-        .from('users')
+        .from('officers_table')
         .select('*')
         .eq('id', user.id)
         .single();
@@ -2689,5 +2698,54 @@ export class HubService {
 
     this.demoStore.persist();
     return this.demoStore.buildAuthenticatedUser(targetUser);
+  }
+
+  async getMyConcerns(user: AuthenticatedUser) {
+    if (this.supabaseService.isConfigured()) {
+      const admin = this.supabaseService.getAdminClient();
+      const { data, error } = await admin
+        .from('student_concerns')
+        .select('*')
+        .eq('user_id', user.id)
+        .order('created_at', { ascending: false });
+      if (error) throw new BadRequestException(error.message);
+      return data ?? [];
+    }
+    return [];
+  }
+
+  async createConcern(
+    user: AuthenticatedUser,
+    dto: CreateStudentConcernDto,
+  ) {
+    if (this.supabaseService.isConfigured()) {
+      const admin = this.supabaseService.getAdminClient();
+      const { data, error } = await admin
+        .from('student_concerns')
+        .insert({
+          user_id: user.id,
+          type: dto.type,
+          category: dto.category.trim(),
+          title: dto.subject.trim(),
+          message: dto.message.trim(),
+          is_anonymous: Boolean(dto.isAnonymous),
+          status: 'Open',
+        })
+        .select('*')
+        .single();
+      if (error) throw new BadRequestException(error.message);
+      return data;
+    }
+    return {
+      id: `local-${Date.now()}`,
+      user_id: user.id,
+      type: dto.type,
+      category: dto.category.trim(),
+      title: dto.subject.trim(),
+      message: dto.message.trim(),
+      is_anonymous: Boolean(dto.isAnonymous),
+      status: 'Open',
+      created_at: new Date().toISOString(),
+    };
   }
 }

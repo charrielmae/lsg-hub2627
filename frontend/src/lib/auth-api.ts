@@ -888,3 +888,32 @@ export async function updateStudentProfileApi(input: {
   updateCachedUser(res.user);
   return res.user;
 }
+
+export interface StudentConcernRecord {
+  id: string;
+  user_id: string;
+  type: "Concern" | "Feedback";
+  category: string;
+  title: string;
+  message: string;
+  is_anonymous: boolean;
+  status: string;
+  created_at: string;
+}
+
+export async function getStudentConcernsApi(): Promise<StudentConcernRecord[]> {
+  return apiRequest<StudentConcernRecord[]>("/hub/profile/concerns");
+}
+
+export async function createStudentConcernApi(input: {
+  type: "Concern" | "Feedback";
+  category: string;
+  subject: string;
+  message: string;
+  isAnonymous?: boolean;
+}): Promise<StudentConcernRecord> {
+  return apiRequest<StudentConcernRecord>("/hub/profile/concerns", {
+    method: "POST",
+    body: JSON.stringify(input),
+  });
+}

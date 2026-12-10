@@ -26,6 +26,7 @@ import {
   SetEventClearanceDto,
   UpdateMembershipStatusDto,
   UpdateStudentProfileDto,
+  CreateStudentConcernDto,
   UpsertClearanceDto,
 } from './dto/hub.dto';
 import { AuthenticatedUser } from './erd.types';
@@ -218,5 +219,18 @@ export class HubController {
   ) {
     const user = await this.hubService.updateProfile(req.user, dto);
     return { user };
+  }
+
+  @Get('profile/concerns')
+  getMyConcerns(@Req() req: { user: AuthenticatedUser }) {
+    return this.hubService.getMyConcerns(req.user);
+  }
+
+  @Post('profile/concerns')
+  createConcern(
+    @Req() req: { user: AuthenticatedUser },
+    @Body() dto: CreateStudentConcernDto,
+  ) {
+    return this.hubService.createConcern(req.user, dto);
   }
 }

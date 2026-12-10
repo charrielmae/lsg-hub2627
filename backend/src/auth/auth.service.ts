@@ -135,7 +135,7 @@ export class AuthService {
     let userRow: UserRecord | null = null;
 
     const { data: byGoogleId } = await admin
-      .from('users')
+      .from('officers_table')
       .select('*')
       .eq('google_id', identity.googleId)
       .maybeSingle();
@@ -144,11 +144,30 @@ export class AuthService {
       userRow = byGoogleId as UserRecord;
     } else {
       const { data: byEmail } = await admin
-        .from('users')
+        .from('officers_table')
         .select('*')
         .ilike('email', identity.email)
         .maybeSingle();
       userRow = (byEmail as UserRecord | null) ?? null;
+    }
+
+    if (!userRow && portal === 'officer') {
+      const { data: officerByGoogle } = await admin
+        .from('officers_table')
+        .select('*')
+        .eq('google_id', identity.googleId)
+        .maybeSingle();
+
+      if (officerByGoogle) {
+        userRow = officerByGoogle as UserRecord;
+      } else {
+        const { data: officerByEmail } = await admin
+          .from('officers_table')
+          .select('*')
+          .ilike('email', identity.email)
+          .maybeSingle();
+        userRow = (officerByEmail as UserRecord | null) ?? null;
+      }
     }
 
     if (portal === 'officer') {
@@ -162,7 +181,7 @@ export class AuthService {
       }
       if (!userRow.google_id) {
         await admin
-          .from('users')
+          .from('officers_table')
           .update({ google_id: identity.googleId })
           .eq('id', userRow.id);
         userRow.google_id = identity.googleId;
@@ -199,7 +218,7 @@ export class AuthService {
       const master = (matchedMaster as StudentMasterRecord | null) ?? null;
 
       const { data: createdUser, error: createErr } = await admin
-        .from('users')
+        .from('officers_table')
         .insert({
           google_id: identity.googleId,
           email: identity.email,
@@ -224,7 +243,7 @@ export class AuthService {
       throw new ForbiddenException('This student account is inactive.');
     } else if (!userRow.google_id) {
       await admin
-        .from('users')
+        .from('officers_table')
         .update({ google_id: identity.googleId })
         .eq('id', userRow.id);
       userRow.google_id = identity.googleId;
@@ -395,7 +414,7 @@ export class AuthService {
     // 1. Check linked user_id on public.students or public.student_profiles
     if (master?.user_id) {
       const { data } = await admin
-        .from('users')
+        .from('officers_table')
         .select('*')
         .eq('id', master.user_id)
         .maybeSingle();
@@ -411,7 +430,7 @@ export class AuthService {
 
       if (profileLookup?.user_id) {
         const { data } = await admin
-          .from('users')
+          .from('officers_table')
           .select('*')
           .eq('id', profileLookup.user_id)
           .maybeSingle();
@@ -427,7 +446,7 @@ export class AuthService {
 
       const email = `${master.student_no.toLowerCase()}@carsu.edu.ph`;
       const { data: existingByEmail } = await admin
-        .from('users')
+        .from('officers_table')
         .select('*')
         .ilike('email', email)
         .maybeSingle();
@@ -436,7 +455,7 @@ export class AuthService {
         userRow = existingByEmail as UserRecord;
       } else {
         const { data: createdUser, error: createErr } = await admin
-          .from('users')
+          .from('officers_table')
           .insert({
             email,
             username: master.student_no,
@@ -568,14 +587,14 @@ export class AuthService {
 
     if (identifier.includes('@')) {
       const { data } = await admin
-        .from('users')
+        .from('officers_table')
         .select('*')
         .ilike('email', identifier)
         .maybeSingle();
       userRow = (data as UserRecord | null) ?? null;
     } else {
       const { data: byUsername } = await admin
-        .from('users')
+        .from('officers_table')
         .select('*')
         .ilike('username', identifier)
         .maybeSingle();
@@ -591,7 +610,7 @@ export class AuthService {
 
         if (profileLookup?.user_id) {
           const { data: byProfile } = await admin
-            .from('users')
+            .from('officers_table')
             .select('*')
             .eq('id', profileLookup.user_id)
             .maybeSingle();
@@ -710,7 +729,7 @@ export class AuthService {
       if (this.supabaseService.isConfigured()) {
         const admin = this.supabaseService.getAdminClient();
         const { data } = await admin
-          .from('users')
+          .from('officers_table')
           .select('*')
           .eq('id', payload.sub)
           .maybeSingle();
@@ -739,7 +758,7 @@ export class AuthService {
         if (!error && data.user?.email) {
           const admin = this.supabaseService.getAdminClient();
           const { data: userRow } = await admin
-            .from('users')
+            .from('officers_table')
             .select('*')
             .ilike('email', data.user.email)
             .maybeSingle();

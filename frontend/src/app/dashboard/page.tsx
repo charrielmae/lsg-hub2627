@@ -8,6 +8,7 @@ import {
   ClipboardCheck,
   Code2,
   CreditCard,
+  Eye,
   GraduationCap,
   LayoutDashboard,
   LogOut,
@@ -18,6 +19,7 @@ import {
   Shield,
   ShieldCheck,
   Sparkles,
+  Target,
   UserCircle2,
   Users,
 } from "lucide-react";
@@ -29,6 +31,7 @@ import { FinanceTab } from "@/components/dashboard/finance-tab";
 import { MembershipsTab } from "@/components/dashboard/memberships-tab";
 import { OrganizationsTab } from "@/components/dashboard/organizations-tab";
 import { ProfileTab } from "@/components/dashboard/profile-tab";
+import { AdminConsoleTab } from "@/components/dashboard/admin-console-tab";
 import { StudentsTab } from "@/components/dashboard/students-tab";
 import { Avatar, AvatarFallback } from "@/components/ui/avatar";
 import { Badge } from "@/components/ui/badge";
@@ -397,21 +400,9 @@ export default function DashboardPage() {
                     </p>
                   </div>
 
-                  <div className="rounded-xl border border-ccis-ink/15 bg-ccis-paper/90 px-4 py-3">
-                    <p className="font-subtext text-[10px] uppercase tracking-widest text-ccis-espresso/75">
-                      Student Profile (`student_no`)
-                    </p>
-                    <p className="mt-0.5 font-subtext text-sm font-medium text-ccis-ink">
-                      {user.studentProfile?.student_no || "Unassigned"} •{" "}
-                      {user.studentProfile?.barangay_name
-                        ? `${user.studentProfile.barangay_name}, `
-                        : ""}
-                      {user.studentProfile?.city_name || "Butuan City"}
-                      {user.studentProfile?.city_code
-                        ? ` (${user.studentProfile.city_code})`
-                        : ""}
-                    </p>
-                  </div>
+                  <p className="font-display text-lg italic tracking-wide text-ccis-ink/85 md:text-right">
+                    &ldquo;Lead with Integrity and Succeed through Unity&rdquo;
+                  </p>
                 </div>
               </section>
 
@@ -613,6 +604,41 @@ export default function DashboardPage() {
                 </Card>
               </div>
 
+              {/* Vision & Mission (Minimalist Cards with Hover Black Shadow) */}
+              <section className="grid grid-cols-1 gap-4 md:grid-cols-2">
+                <div className="group cursor-default rounded-2xl border border-ccis-ink/15 bg-ccis-paper/90 p-6 transition-all duration-300 ease-out hover:-translate-y-1 hover:border-ccis-ink/35 hover:bg-white hover:shadow-[0_18px_36px_-8px_rgba(0,0,0,0.65)]">
+                  <span className="inline-flex h-9 w-9 items-center justify-center rounded-lg bg-ccis-orange/15 text-ccis-orange transition-transform duration-300 group-hover:scale-105">
+                    <Eye className="h-4 w-4" />
+                  </span>
+                  <h3 className="mt-4 font-headline text-lg font-semibold text-ccis-ink">
+                    Our Vision
+                  </h3>
+                  <p className="mt-2 font-headline text-xs leading-relaxed text-ccis-espresso/85 sm:text-sm">
+                    A competent and dynamic student governing body of CCIS
+                    committed to excellence in leadership, dedicated to
+                    community service, and responsive to the needs of the
+                    studentry through effective representation and empowerment.
+                  </p>
+                </div>
+
+                <div className="group cursor-default rounded-2xl border border-ccis-ink/15 bg-ccis-paper/90 p-6 transition-all duration-300 ease-out hover:-translate-y-1 hover:border-ccis-ink/35 hover:bg-white hover:shadow-[0_18px_36px_-8px_rgba(0,0,0,0.65)]">
+                  <span className="inline-flex h-9 w-9 items-center justify-center rounded-lg bg-emerald-500/15 text-emerald-700 transition-transform duration-300 group-hover:scale-105">
+                    <Target className="h-4 w-4" />
+                  </span>
+                  <h3 className="mt-4 font-headline text-lg font-semibold text-ccis-ink">
+                    Our Mission
+                  </h3>
+                  <p className="mt-2 font-headline text-xs leading-relaxed text-ccis-espresso/85 sm:text-sm">
+                    The CCIS Local Student Government commits itself to lead
+                    with integrity, serve with accountability, and uphold the
+                    rights and welfare of the student body by implementing
+                    responsive programs, strengthening student engagement, and
+                    aligning its initiatives with the principles of honor,
+                    discipline, and good governance.
+                  </p>
+                </div>
+              </section>
+
               {/* Organizational Objectives (Core Mandate) */}
               <section className="space-y-4 rounded-2xl border border-ccis-ink/15 bg-ccis-paper/90 p-5 shadow-sm sm:p-6">
                 <div className="flex flex-col items-center space-y-2 text-center">
@@ -762,13 +788,16 @@ export default function DashboardPage() {
             />
           )}
 
-          {activeTab === "profile" && (
-            <ProfileTab
-              user={user}
-              memberships={snapshot.memberships}
-              onUserUpdated={(u) => setUser(u)}
-            />
-          )}
+          {activeTab === "profile" &&
+            (isStaff ? (
+              <AdminConsoleTab user={user} />
+            ) : (
+              <ProfileTab
+                user={user}
+                memberships={snapshot.memberships}
+                onUserUpdated={(u) => setUser(u)}
+              />
+            ))}
         </div>
       </main>
 
