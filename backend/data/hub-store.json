@@ -2,7 +2,7 @@
   "users": [
     {
       "id": "00000000-0000-4000-8000-000000000001",
-      "google_id": null,
+      "google_id": "66ac9c14-e46d-4ef0-b12e-0078c67fc74d",
       "email": "charrielmae.ayuban@carsu.edu.ph",
       "username": "charrielmae.ayuban",
       "full_name": "Charriel Mae Ayuban",
@@ -10,7 +10,7 @@
       "college_id": "11111111-1111-4111-8111-111111111111",
       "is_active": true,
       "created_at": "2026-08-15T08:00:00.000Z",
-      "password_hash": "scrypt:490c798de09f58e8e60d3dc759648b44:eb66aad390c37ebf8738f9dcc68a910ac9fcad835f8a29e6e5a41ba093f2d8210aaa941e2b7584a077f2b760736d79866ea291d6a37f5eaf32e3a32a4361940b"
+      "password_hash": "scrypt:ada8ab6a84f7c650a3df3f5e9896ee59:c6c0827564107237bd03d2ff637c9cdcdc49dedcf23e22c0df4241f15bf6a613b1fbabd7ec65e8b80941d9fb15ec145de3c69d99a77d68acf8e43f137f06dd43"
     },
     {
       "id": "6b11430c-9d20-4504-818e-f6ccda7643c2",
@@ -22,7 +22,7 @@
       "college_id": "11111111-1111-4111-8111-111111111111",
       "is_active": true,
       "created_at": "2026-08-16T08:00:00.000Z",
-      "password_hash": "scrypt:6b27e190f2bb1a1f6045f31b121d9a94:56fd2176d50bfd67e748e156c368d0c951638f8d3bda60c6232ac37eeb47e7c764024aac69ac3de3df072eef91f090aa54b18cbcbd6a18fce5d172a42df27948"
+      "password_hash": "scrypt:09a2c210287934dbcc8546cfa1b72024:678eae80e722c209047d576f121cd59f8887f0743fa10c9dc60fc0b18f1a87fcff00877f2623ac2779bbdd3c216b513a0965723d827e00b96e8496c83897da04"
     },
     {
       "id": "ab1905c7-06af-4ea9-8513-f11e36955495",
@@ -34,7 +34,7 @@
       "college_id": "11111111-1111-4111-8111-111111111111",
       "is_active": true,
       "created_at": "2026-08-16T08:30:00.000Z",
-      "password_hash": "scrypt:4609b6fc12f2b1c2a7fcf6ac0e6fd491:0883ea2c7d85dcf9db9b068b1df8b00b330056f022d39eb6cf71ed259263b82b9c7406a314011dfbf02c7f533a554fd92a958f3c9fee75da99454e0755f650a0"
+      "password_hash": "scrypt:eaa95601fe259305326df369e2af828d:f1f6be242a7fdef8af96afcff6076561f84cbc8e0cd37cb48af45fde227a330b0be4a5ab9822e5e1d5cd29798b362a26d94f16854d8a4567487b233082a24b4b"
     },
     {
       "id": "00000000-0000-4000-8000-000000000002",
@@ -441,6 +441,56 @@
       "status": "HOLD",
       "issued_by": "00000000-0000-4000-8000-000000000001",
       "issued_at": "2026-11-24T15:00:00.000Z"
+    }
+  ],
+  "clearanceEvents": [
+    {
+      "id": "eeeeeeee-eeee-4eee-8eee-eeeeeeeeee01",
+      "college_id": "11111111-1111-4111-8111-111111111111",
+      "organization_id": "33333333-3333-4333-8333-333333333300",
+      "title": "CCIS 1st General Assembly — AY 2026-2027",
+      "description": "Mandatory college-wide general assembly attendance & constituent registration check.",
+      "event_date": "2026-09-18",
+      "semester": "1st Semester AY 2026-2027",
+      "default_status": "CLEARED",
+      "is_active": true,
+      "created_by": "00000000-0000-4000-8000-000000000001",
+      "created_at": "2026-09-18T08:00:00.000Z"
+    },
+    {
+      "id": "eeeeeeee-eeee-4eee-8eee-eeeeeeeeee02",
+      "college_id": "11111111-1111-4111-8111-111111111111",
+      "organization_id": "33333333-3333-4333-8333-333333333300",
+      "title": "Tuklas.exe — CCIS Tech Discovery & Onboarding",
+      "description": "College orientation and program society onboarding activity.",
+      "event_date": "2026-11-26",
+      "semester": "1st Semester AY 2026-2027",
+      "default_status": "CLEARED",
+      "is_active": true,
+      "created_by": "00000000-0000-4000-8000-000000000001",
+      "created_at": "2026-11-26T08:00:00.000Z"
+    }
+  ],
+  "eventClearances": [
+    {
+      "id": "ffffffff-ffff-4fff-8fff-ffffffffff01",
+      "event_id": "eeeeeeee-eeee-4eee-8eee-eeeeeeeeee01",
+      "user_id": "00000000-0000-4000-8000-000000000002",
+      "student_no": "261-01458",
+      "status": "CLEARED",
+      "remarks": "Verified attendance sheet signature.",
+      "updated_by": "00000000-0000-4000-8000-000000000001",
+      "updated_at": "2026-11-20T09:00:00.000Z"
+    },
+    {
+      "id": "ffffffff-ffff-4fff-8fff-ffffffffff02",
+      "event_id": "eeeeeeee-eeee-4eee-8eee-eeeeeeeeee01",
+      "user_id": "00000000-0000-4000-8000-000000000003",
+      "student_no": "261-02974",
+      "status": "BLOCKED",
+      "remarks": "Missed afternoon attendance roll call — submit excuse slip or complete council requirement.",
+      "updated_by": "00000000-0000-4000-8000-000000000001",
+      "updated_at": "2026-11-24T15:00:00.000Z"
     }
   ]
 }
