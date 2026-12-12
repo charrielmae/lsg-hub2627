@@ -222,7 +222,6 @@ export class AuthService {
         .insert({
           google_id: identity.googleId,
           email: identity.email,
-          username: master?.student_no || emailPrefix,
           full_name: master?.full_name || identity.fullName,
           role: 'STUDENT',
           college_id:
