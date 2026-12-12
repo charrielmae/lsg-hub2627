@@ -1,0 +1,10 @@
+{
+  "name": "lsg-hub2627",
+  "private": true,
+  "scripts": {
+    "dev": "node -e \"const { spawn } = require('child_process'); const run = (name, cmd, cwd) => { const p = spawn(cmd, { cwd, stdio: 'inherit', shell: true }); p.on('exit', c => { if (c) console.error(name + ' exited with code ' + c); }); return p; }; run('backend', 'npm run start:dev', 'backend'); run('frontend', 'npm run dev', 'frontend');\"",
+    "dev:backend": "npm --prefix backend run start:dev",
+    "dev:frontend": "npm --prefix frontend run dev",
+    "install:all": "npm --prefix backend install && npm --prefix frontend install"
+  }
+}
