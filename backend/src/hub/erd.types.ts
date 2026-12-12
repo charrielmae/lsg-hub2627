@@ -121,8 +121,9 @@ export interface PaymentRecord {
   fee_item_id: string;
   amount_centavos: number;
   status: PaymentStatus;
-  paymongo_checkout_id: string | null;
-  paymongo_payment_id: string | null;
+  xendit_invoice_id: string | null;
+  xendit_payment_id: string | null;
+  xendit_invoice_url?: string | null;
   paid_at: string | null;
 }
 

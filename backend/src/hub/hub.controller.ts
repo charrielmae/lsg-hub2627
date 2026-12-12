@@ -3,6 +3,7 @@ import {
   Controller,
   Delete,
   Get,
+  Headers,
   MessageEvent,
   Param,
   Patch,
@@ -232,5 +233,18 @@ export class HubController {
     @Body() dto: CreateStudentConcernDto,
   ) {
     return this.hubService.createConcern(req.user, dto);
+  }
+}
+
+@Controller('hub/payments/xendit')
+export class XenditWebhookController {
+  constructor(private readonly hubService: HubService) {}
+
+  @Post('webhook')
+  handleWebhook(
+    @Headers('x-callback-token') callbackToken: string | undefined,
+    @Body() payload: Record<string, unknown>,
+  ) {
+    return this.hubService.handleXenditWebhook(callbackToken, payload);
   }
 }

@@ -1402,16 +1402,21 @@ export class HubService {
 
   async checkoutPayment(user: AuthenticatedUser, dto: CheckoutPaymentDto) {
     const methodTag =
-      (dto.paymentMethod || 'paymongo')
+      (dto.paymentMethod || 'xendit')
         .toLowerCase()
         .replace(/[^a-z0-9]/g, '')
-        .slice(0, 10) || 'paymongo';
-    const checkoutRef = `cs_${methodTag}_${randomBytes(4).toString('hex')}`;
-    const paymentRef = `pay_${methodTag}_${randomBytes(5).toString('hex')}`;
+        .slice(0, 10) || 'xendit';
+    const invoiceRef = `xnd_inv_${methodTag}_${randomBytes(4).toString('hex')}`;
+    const paymentRef = `xnd_pay_${methodTag}_${randomBytes(5).toString('hex')}`;
     const receiptNo = `OR-CCIS-${new Date().getFullYear()}-${Math.floor(
       100000 + Math.random() * 900000,
     )}`;
     const now = new Date().toISOString();
+    const xenditSecretKey = process.env.XENDIT_SECRET_KEY
+      ?.trim()
+      .replace(/^["']|["']$/g, '');
+    const frontendUrl =
+      process.env.FRONTEND_URL?.trim() || 'http://localhost:3000';
 
     if (this.supabaseService.isConfigured()) {
       const admin = this.supabaseService.getAdminClient();
@@ -1433,6 +1438,71 @@ export class HubService {
         throw new BadRequestException('This fee item is already settled.');
       }
 
+      if (xenditSecretKey) {
+        const { data: pendingPayment, error: pendingErr } = await admin
+          .from('payments')
+          .insert({
+            user_id: user.id,
+            fee_item_id: dto.feeItemId,
+            amount_centavos: feeItem.amount_centavos,
+            status: 'PENDING',
+            xendit_invoice_id: null,
+            xendit_payment_id: null,
+            xendit_invoice_url: null,
+            paid_at: null,
+          })
+          .select('*')
+          .single();
+        if (pendingErr) throw new BadRequestException(pendingErr.message);
+
+        const authHeader = `Basic ${Buffer.from(`${xenditSecretKey}:`).toString('base64')}`;
+        const xenditRes = await fetch('https://api.xendit.co/v2/invoices', {
+          method: 'POST',
+          headers: {
+            Authorization: authHeader,
+            'Content-Type': 'application/json',
+          },
+          body: JSON.stringify({
+            external_id: pendingPayment.id,
+            amount: feeItem.amount_centavos / 100,
+            currency: 'PHP',
+            payer_email: user.email,
+            description: `${feeItem.title || 'CCISLSG Fee'} (${feeItem.semester || ''} ${feeItem.school_year || ''})`.trim(),
+            success_redirect_url: `${frontendUrl}/dashboard?tab=finance&payment=success`,
+            failure_redirect_url: `${frontendUrl}/dashboard?tab=finance&payment=failed`,
+          }),
+        });
+
+        const xenditData = (await xenditRes.json()) as {
+          id?: string;
+          invoice_url?: string;
+          message?: string;
+        };
+
+        if (!xenditRes.ok || !xenditData.id || !xenditData.invoice_url) {
+          await admin.from('payments').delete().eq('id', pendingPayment.id);
+          throw new BadRequestException(
+            xenditData.message || 'Failed to create Xendit invoice.',
+          );
+        }
+
+        const { data: updatedPayment, error: updateErr } = await admin
+          .from('payments')
+          .update({
+            xendit_invoice_id: xenditData.id,
+            xendit_invoice_url: xenditData.invoice_url,
+          })
+          .eq('id', pendingPayment.id)
+          .select('*')
+          .single();
+        if (updateErr) throw new BadRequestException(updateErr.message);
+
+        return {
+          payment: updatedPayment,
+          invoiceUrl: xenditData.invoice_url,
+        };
+      }
+
       const { data: payment, error: payErr } = await admin
         .from('payments')
         .insert({
@@ -1440,8 +1510,9 @@ export class HubService {
           fee_item_id: dto.feeItemId,
           amount_centavos: feeItem.amount_centavos,
           status: 'PAID',
-          paymongo_checkout_id: checkoutRef,
-          paymongo_payment_id: paymentRef,
+          xendit_invoice_id: invoiceRef,
+          xendit_payment_id: paymentRef,
+          xendit_invoice_url: null,
           paid_at: now,
         })
         .select('*')
@@ -1483,8 +1554,9 @@ export class HubService {
       fee_item_id: feeItem.id,
       amount_centavos: feeItem.amount_centavos,
       status: 'PAID',
-      paymongo_checkout_id: checkoutRef,
-      paymongo_payment_id: paymentRef,
+      xendit_invoice_id: invoiceRef,
+      xendit_payment_id: paymentRef,
+      xendit_invoice_url: null,
       paid_at: now,
     };
     this.demoStore.payments.unshift(payment);
@@ -1499,6 +1571,80 @@ export class HubService {
     this.demoStore.persist();
 
     return { payment, receipt };
+  }
+
+  async handleXenditWebhook(
+    callbackToken: string | undefined,
+    payload: Record<string, unknown>,
+  ) {
+    const expectedToken = process.env.XENDIT_WEBHOOK_TOKEN
+      ?.trim()
+      .replace(/^["']|["']$/g, '');
+    if (expectedToken && callbackToken !== expectedToken) {
+      throw new ForbiddenException('Invalid Xendit webhook callback token.');
+    }
+
+    const externalId =
+      typeof payload.external_id === 'string' ? payload.external_id : null;
+    const invoiceId = typeof payload.id === 'string' ? payload.id : null;
+    const status =
+      typeof payload.status === 'string' ? payload.status.toUpperCase() : '';
+    const paymentId =
+      typeof payload.payment_id === 'string'
+        ? payload.payment_id
+        : invoiceId || `xnd_pay_${randomBytes(5).toString('hex')}`;
+
+    if (!externalId || (status !== 'PAID' && status !== 'SETTLED')) {
+      return { received: true, ignored: true };
+    }
+
+    if (!this.supabaseService.isConfigured()) {
+      return { received: true, demo: true };
+    }
+
+    const admin = this.supabaseService.getAdminClient();
+    const { data: existing } = await admin
+      .from('payments')
+      .select('*')
+      .eq('id', externalId)
+      .maybeSingle();
+
+    if (!existing) {
+      throw new NotFoundException('Payment record not found.');
+    }
+
+    if (existing.status === 'PAID') {
+      return { received: true, alreadyPaid: true };
+    }
+
+    const now = new Date().toISOString();
+    const { error: updateErr } = await admin
+      .from('payments')
+      .update({
+        status: 'PAID',
+        xendit_invoice_id: invoiceId || existing.xendit_invoice_id,
+        xendit_payment_id: paymentId,
+        paid_at: now,
+      })
+      .eq('id', existing.id);
+
+    if (updateErr) {
+      throw new BadRequestException(updateErr.message);
+    }
+
+    const receiptNo = `OR-CCIS-${new Date().getFullYear()}-${Math.floor(
+      100000 + Math.random() * 900000,
+    )}`;
+    await admin.from('receipts').upsert(
+      {
+        payment_id: existing.id,
+        receipt_no: receiptNo,
+        receipt_url: `/dashboard?tab=finance&receipt=${receiptNo}`,
+      },
+      { onConflict: 'payment_id' },
+    );
+
+    return { received: true, paid: true, receiptNo };
   }
 
   async createClearanceEvent(
