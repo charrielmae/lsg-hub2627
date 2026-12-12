@@ -233,8 +233,9 @@ export interface HubPayment {
   fee_item_id: string;
   amount_centavos: number;
   status: PaymentStatus;
-  paymongo_checkout_id: string | null;
-  paymongo_payment_id: string | null;
+  xendit_invoice_id: string | null;
+  xendit_payment_id: string | null;
+  xendit_invoice_url?: string | null;
   paid_at: string | null;
   feeItem: {
     id: string;
@@ -718,9 +719,13 @@ export function deleteFeeItemApi(id: string) {
 
 export function checkoutPaymentApi(
   feeItemId: string,
-  paymentMethod = "PayMongo"
+  paymentMethod = "Xendit"
 ) {
-  return apiRequest("/hub/payments/checkout", {
+  return apiRequest<{
+    payment: HubPayment;
+    receipt?: unknown;
+    invoiceUrl?: string;
+  }>("/hub/payments/checkout", {
     method: "POST",
     body: JSON.stringify({ feeItemId, paymentMethod }),
   });

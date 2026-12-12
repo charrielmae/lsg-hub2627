@@ -1,6 +1,7 @@
 "use client";
 
 import * as React from "react";
+import { AnimatePresence, motion } from "framer-motion";
 import {
   CheckCircle2,
   CreditCard,
@@ -36,23 +37,23 @@ import {
 } from "@/lib/auth-api";
 
 const PAYMENT_MODES = [
-  { value: "PayMongo", label: "PayMongo (All Channels)" },
-  { value: "PayMongo-GCash", label: "PayMongo • GCash" },
-  { value: "PayMongo-Maya", label: "PayMongo • Maya" },
-  { value: "PayMongo-QRPh", label: "PayMongo • QR Ph / Card" },
+  { value: "XENDIT", label: "XENDIT (All Channels)" },
+  { value: "XENDIT-GCash", label: "XENDIT • GCash" },
+  { value: "XENDIT-Maya", label: "XENDIT • Maya" },
+  { value: "XENDIT-QRPh", label: "XENDIT • QR Ph / Card" },
   { value: "Cash", label: "Cash / Council Office" },
 ] as const;
 
 function formatPaymentModeFromRef(checkoutId: string | null): string {
-  if (!checkoutId) return "PayMongo";
-  if (checkoutId.includes("paymongogcash") || checkoutId.includes("gcash"))
-    return "PayMongo • GCash";
-  if (checkoutId.includes("paymongomaya") || checkoutId.includes("maya"))
-    return "PayMongo • Maya";
-  if (checkoutId.includes("paymongoqrph") || checkoutId.includes("qrph"))
-    return "PayMongo • QR Ph";
+  if (!checkoutId) return "XENDIT";
+  if (checkoutId.includes("XENDITgcash") || checkoutId.includes("gcash"))
+    return "XENDIT • GCash";
+  if (checkoutId.includes("XENDITmaya") || checkoutId.includes("maya"))
+    return "XENDIT • Maya";
+  if (checkoutId.includes("XENDITqrph") || checkoutId.includes("qrph"))
+    return "XENDIT • QR Ph";
   if (checkoutId.includes("cash")) return "Cash / Council Office";
-  return "PayMongo";
+  return "XENDIT";
 }
 
 interface FinanceTabProps {
@@ -79,11 +80,12 @@ export function FinanceTab({
   const [amountPesos, setAmountPesos] = React.useState("");
   const [semester, setSemester] = React.useState("1st Semester");
   const [schoolYear, setSchoolYear] = React.useState("2026-2027");
-  const [adminDefaultMode, setAdminDefaultMode] = React.useState("PayMongo");
+  const [adminDefaultMode, setAdminDefaultMode] = React.useState("XENDIT");
   const [creatingFee, setCreatingFee] = React.useState(false);
+  const [showAddFeeModal, setShowAddFeeModal] = React.useState(false);
   const [deletingFeeId, setDeletingFeeId] = React.useState<string | null>(null);
 
-  const [paymentMethod, setPaymentMethod] = React.useState<string>("PayMongo");
+  const [paymentMethod, setPaymentMethod] = React.useState<string>("XENDIT");
   const [payingFeeId, setPayingFeeId] = React.useState<string | null>(null);
   const [selectedReceiptPayment, setSelectedReceiptPayment] =
     React.useState<HubPayment | null>(null);
@@ -108,7 +110,7 @@ export function FinanceTab({
     : feeItems.filter((f) => !myPaidFeeIds.has(f.id));
 
   const selectedModeLabel =
-    PAYMENT_MODES.find((m) => m.value === paymentMethod)?.label || "PayMongo";
+    PAYMENT_MODES.find((m) => m.value === paymentMethod)?.label || "XENDIT";
 
   async function handleAddPayableFee(e: React.FormEvent) {
     e.preventDefault();
@@ -167,7 +169,11 @@ export function FinanceTab({
     setFeedback(null);
     setPayingFeeId(feeItemId);
     try {
-      await checkoutPaymentApi(feeItemId, paymentMethod);
+      const res = await checkoutPaymentApi(feeItemId, paymentMethod);
+      if (res.invoiceUrl) {
+        window.location.href = res.invoiceUrl;
+        return;
+      }
       setFeedback(
         `Payment completed via ${selectedModeLabel} and official digital receipt issued!`
       );
@@ -185,17 +191,17 @@ export function FinanceTab({
         <div>
           <h2 className="font-display text-3xl text-ccis-ink">
             {isStaff
-              ? "Manage Fees, PayMongo Payments & Receipts"
-              : "My Payable Fees & PayMongo Checkout"}
+              ? "Manage Fees, XENDIT Payments & Receipts"
+              : "My Payable Fees & XENDIT Checkout"}
           </h2>
           <p className="font-headline text-sm text-ccis-espresso/85">
             {isStaff
-              ? "Publish council or organization fee items with PayMongo mode of payment and track receipts."
-              : "Select your preferred PayMongo mode of payment to settle assigned council and program fees."}
+              ? "Publish council or organization fee items with XENDIT mode of payment and track receipts."
+              : "Select your preferred XENDIT mode of payment to settle assigned council and program fees."}
           </p>
         </div>
         <div className="flex items-center gap-2">
-          <Badge variant="orange">PayMongo Enabled</Badge>
+          <Badge variant="orange">XENDIT Enabled</Badge>
           <Badge variant="default">
             {isStaff
               ? `${displayedFees.length} Published Fees`
@@ -266,132 +272,196 @@ export function FinanceTab({
               </p>
               <p className="font-medium text-ccis-ink">
                 {formatPaymentModeFromRef(
-                  selectedReceiptPayment.paymongo_checkout_id
+                  selectedReceiptPayment.xendit_invoice_id
                 )}
               </p>
             </div>
             <div>
               <p className="font-subtext uppercase text-ccis-espresso/70">
-                PayMongo Reference
+                XENDIT Reference
               </p>
               <p className="font-subtext text-ccis-ink">
-                {selectedReceiptPayment.paymongo_payment_id ||
-                  selectedReceiptPayment.paymongo_checkout_id}
+                {selectedReceiptPayment.xendit_payment_id ||
+                  selectedReceiptPayment.xendit_invoice_id}
               </p>
             </div>
           </CardContent>
         </Card>
       )}
 
-      {/* ADMIN / OFFICER ONLY: Add Fee Payment Card (6-field layout including Mode of Payment) */}
+      {/* ADMIN / OFFICER ONLY: Trigger button + Modal for Add Fee Payment Item */}
       {isStaff && (
-        <Card className="bg-ccis-paper">
-          <CardHeader className="pb-3">
-            <CardDescription>ADMIN / OFFICER FEE MANAGEMENT</CardDescription>
-            <CardTitle className="flex items-center gap-2 text-lg">
-              <CreditCard className="h-4 w-4 text-ccis-orange" />
-              Add Fee Payment Item
-            </CardTitle>
-          </CardHeader>
-          <CardContent>
-            <form onSubmit={handleAddPayableFee} className="space-y-4">
-              <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
-                <div className="space-y-1">
-                  <Label htmlFor="fee-org">Organization</Label>
-                  <select
-                    id="fee-org"
-                    value={organizationId}
-                    onChange={(e) => setOrganizationId(e.target.value)}
-                    className="flex h-11 w-full rounded-md border border-ccis-ink/20 bg-white/90 px-3 text-sm text-ccis-ink focus:outline-none focus:ring-2 focus:ring-ccis-orange"
-                  >
-                    {organizations.map((org) => (
-                      <option key={org.id} value={org.id}>
-                        {org.name}
-                      </option>
-                    ))}
-                  </select>
-                </div>
-
-                <div className="space-y-1">
-                  <Label htmlFor="fee-name">Fee Purpose / Description</Label>
-                  <Input
-                    id="fee-name"
-                    placeholder="e.g. Membership Fee, College Shirt, Council Fee"
-                    value={feeName}
-                    onChange={(e) => setFeeName(e.target.value)}
-                    required
-                  />
-                </div>
-
-                <div className="space-y-1">
-                  <Label htmlFor="fee-amount">Amount (PHP)</Label>
-                  <Input
-                    id="fee-amount"
-                    type="number"
-                    min={1}
-                    step="0.01"
-                    placeholder="e.g. 150.00"
-                    value={amountPesos}
-                    onChange={(e) => setAmountPesos(e.target.value)}
-                    required
-                  />
-                </div>
-
-                <div className="space-y-1">
-                  <Label htmlFor="fee-sem">Semester</Label>
-                  <select
-                    id="fee-sem"
-                    value={semester}
-                    onChange={(e) => setSemester(e.target.value)}
-                    className="flex h-11 w-full rounded-md border border-ccis-ink/20 bg-white/90 px-3 text-sm text-ccis-ink focus:outline-none focus:ring-2 focus:ring-ccis-orange"
-                  >
-                    <option value="1st Semester">1st Semester</option>
-                    <option value="2nd Semester">2nd Semester</option>
-                  </select>
-                </div>
-
-                <div className="space-y-1">
-                  <Label htmlFor="fee-sy">School Year</Label>
-                  <Input
-                    id="fee-sy"
-                    value={schoolYear}
-                    onChange={(e) => setSchoolYear(e.target.value)}
-                    placeholder="2026-2027"
-                    required
-                  />
-                </div>
-
-                <div className="space-y-1">
-                  <Label htmlFor="fee-mode">Mode of Payment</Label>
-                  <select
-                    id="fee-mode"
-                    value={adminDefaultMode}
-                    onChange={(e) => setAdminDefaultMode(e.target.value)}
-                    className="flex h-11 w-full rounded-md border border-ccis-ink/20 bg-white/90 px-3 text-sm text-ccis-ink focus:outline-none focus:ring-2 focus:ring-ccis-orange"
-                  >
-                    {PAYMENT_MODES.map((m) => (
-                      <option key={m.value} value={m.value}>
-                        {m.label}
-                      </option>
-                    ))}
-                  </select>
-                </div>
-              </div>
-
-              <div className="flex justify-end">
-                <Button type="submit" variant="brand" disabled={creatingFee}>
-                  {creatingFee ? (
-                    <Loader2 className="h-4 w-4 animate-spin" />
-                  ) : (
-                    <Plus className="h-4 w-4" />
-                  )}
-                  Add Fee Payment
-                </Button>
-              </div>
-            </form>
-          </CardContent>
-        </Card>
+        <div className="flex items-center justify-between rounded-xl border border-ccis-ink/15 bg-ccis-paper px-5 py-3.5">
+          <div>
+            <p className="font-mono text-xs uppercase tracking-wider text-ccis-ink/60">
+              ADMIN / OFFICER FEE MANAGEMENT
+            </p>
+            <p className="text-sm font-medium text-ccis-ink">
+              Publish a new council or organization fee item
+            </p>
+          </div>
+          <Button
+            type="button"
+            variant="brand"
+            onClick={() => setShowAddFeeModal(true)}
+          >
+            <Plus className="h-4 w-4" />
+            Add Fee Payment Item
+          </Button>
+        </div>
       )}
+
+      <AnimatePresence>
+        {isStaff && showAddFeeModal && (
+          <motion.div
+            initial={{ opacity: 0 }}
+            animate={{ opacity: 1 }}
+            exit={{ opacity: 0 }}
+            transition={{ duration: 0.2 }}
+            className="fixed inset-0 z-50 flex items-center justify-center bg-black/55 p-4 backdrop-blur-md"
+            onClick={() => setShowAddFeeModal(false)}
+          >
+            <motion.div
+              initial={{ opacity: 0, scale: 0.95, y: 12 }}
+              animate={{ opacity: 1, scale: 1, y: 0 }}
+              exit={{ opacity: 0, scale: 0.95, y: 12 }}
+              transition={{ type: "spring", stiffness: 320, damping: 26 }}
+              className="w-full max-w-2xl"
+              onClick={(e) => e.stopPropagation()}
+            >
+              <Card className="w-full bg-ccis-paper shadow-xl">
+            <CardHeader className="flex flex-row items-start justify-between pb-3">
+              <div>
+                <CardDescription>ADMIN / OFFICER FEE MANAGEMENT</CardDescription>
+                <CardTitle className="mt-1 flex items-center gap-2 text-lg">
+                  <CreditCard className="h-4 w-4 text-ccis-orange" />
+                  Add Fee Payment Item
+                </CardTitle>
+              </div>
+              <Button
+                type="button"
+                variant="ghost"
+                size="sm"
+                onClick={() => setShowAddFeeModal(false)}
+              >
+                ✕
+              </Button>
+            </CardHeader>
+            <CardContent>
+              <form
+                onSubmit={async (e) => {
+                  await handleAddPayableFee(e);
+                  setShowAddFeeModal(false);
+                }}
+                className="space-y-4"
+              >
+                <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                  <div className="space-y-1">
+                    <Label htmlFor="fee-org">Organization</Label>
+                    <select
+                      id="fee-org"
+                      value={organizationId}
+                      onChange={(e) => setOrganizationId(e.target.value)}
+                      className="flex h-11 w-full rounded-md border border-ccis-ink/20 bg-white/90 px-3 text-sm text-ccis-ink focus:outline-none focus:ring-2 focus:ring-ccis-orange"
+                    >
+                      {organizations.map((org) => (
+                        <option key={org.id} value={org.id}>
+                          {org.name}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+
+                  <div className="space-y-1">
+                    <Label htmlFor="fee-name">Fee Purpose / Description</Label>
+                    <Input
+                      id="fee-name"
+                      placeholder="e.g. Membership Fee, College Shirt, Council Fee"
+                      value={feeName}
+                      onChange={(e) => setFeeName(e.target.value)}
+                      required
+                    />
+                  </div>
+
+                  <div className="space-y-1">
+                    <Label htmlFor="fee-amount">Amount (PHP)</Label>
+                    <Input
+                      id="fee-amount"
+                      type="number"
+                      min={1}
+                      step="0.01"
+                      placeholder="e.g. 150.00"
+                      value={amountPesos}
+                      onChange={(e) => setAmountPesos(e.target.value)}
+                      required
+                    />
+                  </div>
+
+                  <div className="space-y-1">
+                    <Label htmlFor="fee-sem">Semester</Label>
+                    <select
+                      id="fee-sem"
+                      value={semester}
+                      onChange={(e) => setSemester(e.target.value)}
+                      className="flex h-11 w-full rounded-md border border-ccis-ink/20 bg-white/90 px-3 text-sm text-ccis-ink focus:outline-none focus:ring-2 focus:ring-ccis-orange"
+                    >
+                      <option value="1st Semester">1st Semester</option>
+                      <option value="2nd Semester">2nd Semester</option>
+                    </select>
+                  </div>
+
+                  <div className="space-y-1">
+                    <Label htmlFor="fee-sy">School Year</Label>
+                    <Input
+                      id="fee-sy"
+                      value={schoolYear}
+                      onChange={(e) => setSchoolYear(e.target.value)}
+                      placeholder="2026-2027"
+                      required
+                    />
+                  </div>
+
+                  <div className="space-y-1">
+                    <Label htmlFor="fee-mode">Mode of Payment</Label>
+                    <select
+                      id="fee-mode"
+                      value={adminDefaultMode}
+                      onChange={(e) => setAdminDefaultMode(e.target.value)}
+                      className="flex h-11 w-full rounded-md border border-ccis-ink/20 bg-white/90 px-3 text-sm text-ccis-ink focus:outline-none focus:ring-2 focus:ring-ccis-orange"
+                    >
+                      {PAYMENT_MODES.map((m) => (
+                        <option key={m.value} value={m.value}>
+                          {m.label}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+                </div>
+
+                <div className="flex justify-end gap-2">
+                  <Button
+                    type="button"
+                    variant="outline"
+                    onClick={() => setShowAddFeeModal(false)}
+                  >
+                    Cancel
+                  </Button>
+                  <Button type="submit" variant="brand" disabled={creatingFee}>
+                    {creatingFee ? (
+                      <Loader2 className="h-4 w-4 animate-spin" />
+                    ) : (
+                      <Plus className="h-4 w-4" />
+                    )}
+                    Add Fee Payment
+                  </Button>
+                </div>
+              </form>
+              </CardContent>
+              </Card>
+            </motion.div>
+          </motion.div>
+        )}
+      </AnimatePresence>
 
       {/* STUDENT MODE OF PAYMENT SELECTOR BAR (Always visible in Student Interface) */}
       {!isStaff && (
@@ -401,7 +471,7 @@ export function FinanceTab({
               <Wallet className="h-5 w-5 text-ccis-orange" />
               <div>
                 <p className="font-headline text-sm font-semibold text-ccis-ink">
-                  Mode of Payment (PayMongo Gateway)
+                  Mode of Payment (XENDIT Gateway)
                 </p>
                 <p className="font-subtext text-[11px] text-ccis-espresso/80">
                   Choose your payment channel before settling an assigned fee below.
@@ -435,7 +505,7 @@ export function FinanceTab({
           <span className="inline-flex items-center gap-1 font-subtext text-xs text-ccis-espresso/80">
             <ShieldCheck className="h-3.5 w-3.5 text-ccis-orange" />
             {isStaff
-              ? "PayMongo Checkout Active"
+              ? "XENDIT Checkout Active"
               : `Selected Mode: ${selectedModeLabel}`}
           </span>
         </div>
@@ -450,7 +520,7 @@ export function FinanceTab({
                 {isStaff
                   ? "No fee items published yet. Use 'Add Fee Payment Item' above to assign fees to students."
                   : payments.length > 0
-                    ? "All assigned fees have been paid! View your official PayMongo receipts below."
+                    ? "All assigned fees have been paid! View your official XENDIT receipts below."
                     : "You currently have no unpaid fees due."}
               </p>
             </CardContent>
@@ -501,7 +571,7 @@ export function FinanceTab({
                   </p>
                   {isStaff ? (
                     <p className="font-subtext text-[11px] text-ccis-espresso/75">
-                      Mode: PayMongo (GCash / Maya / QR Ph / Cash)
+                      Mode: XENDIT (GCash / Maya / QR Ph / Cash)
                     </p>
                   ) : (
                     <Button
@@ -532,8 +602,8 @@ export function FinanceTab({
         <CardHeader className="pb-3">
           <CardDescription>
             {isStaff
-              ? "ALL CONSTITUENT PAYMENTS & PAYMONGO RECEIPTS"
-              : "MY PAID FEES & OFFICIAL PAYMONGO RECEIPTS"}
+              ? "ALL CONSTITUENT PAYMENTS & XENDIT RECEIPTS"
+              : "MY PAID FEES & OFFICIAL XENDIT RECEIPTS"}
           </CardDescription>
           <CardTitle className="text-lg">
             {isStaff ? "Recorded Transactions" : "Payment History"}
@@ -563,8 +633,8 @@ export function FinanceTab({
                       {p.feeItem?.organizationName || "CCISLSG"} •{" "}
                       {p.payer?.fullName} (
                       {p.payer?.studentNo || p.payer?.email}) •{" "}
-                      {formatPaymentModeFromRef(p.paymongo_checkout_id)} • Ref:{" "}
-                      {p.paymongo_payment_id || p.paymongo_checkout_id}
+                      {formatPaymentModeFromRef(p.xendit_invoice_id)} • Ref:{" "}
+                      {p.xendit_payment_id || p.xendit_invoice_id}
                     </p>
                   </div>
 
