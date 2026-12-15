@@ -118,6 +118,29 @@ const NAV_ITEMS: Array<{
 
 export default function DashboardPage() {
   const router = useRouter();
+  const [avatarUrl, setAvatarUrl] = React.useState<string | null>(null);
+
+  React.useEffect(() => {
+    const loadAvatar = () => {
+      try {
+        const stored = window.localStorage.getItem("ccislsg_user");
+        const parsed = stored ? (JSON.parse(stored) as { id?: string }) : null;
+        if (!parsed?.id) return;
+        setAvatarUrl(
+          window.localStorage.getItem(`ccislsg_avatar_${parsed.id}`)
+        );
+      } catch {
+        setAvatarUrl(null);
+      }
+    };
+    loadAvatar();
+    window.addEventListener("ccislsg_avatar_updated", loadAvatar);
+    window.addEventListener("storage", loadAvatar);
+    return () => {
+      window.removeEventListener("ccislsg_avatar_updated", loadAvatar);
+      window.removeEventListener("storage", loadAvatar);
+    };
+  }, []);
   const [user, setUser] = React.useState<UserProfile | null>(null);
   const [authMode, setAuthMode] = React.useState<"supabase" | "demo">("demo");
   const [snapshot, setSnapshot] = React.useState<HubSnapshot | null>(null);
@@ -199,29 +222,7 @@ export default function DashboardPage() {
       }
     }, 2500);
 
-    const [avatarUrl, setAvatarUrl] = React.useState<string | null>(null);
-
-  React.useEffect(() => {
-    if (!user?.id) return;
-    const loadAvatar = () => {
-      try {
-        setAvatarUrl(
-          window.localStorage.getItem(`ccislsg_avatar_${user.id}`)
-        );
-      } catch {
-        setAvatarUrl(null);
-      }
-    };
-    loadAvatar();
-    window.addEventListener("ccislsg_avatar_updated", loadAvatar);
-    window.addEventListener("storage", loadAvatar);
     return () => {
-      window.removeEventListener("ccislsg_avatar_updated", loadAvatar);
-      window.removeEventListener("storage", loadAvatar);
-    };
-  }, [user?.id]);
-
-  return () => {
       active = false;
       unsubscribeStream();
       if (supaChannel && supabaseClient) {
@@ -253,29 +254,8 @@ export default function DashboardPage() {
         if (mounted) setLoading(false);
       }
     })();
-    const [avatarUrl, setAvatarUrl] = React.useState<string | null>(null);
 
-  React.useEffect(() => {
-    if (!user?.id) return;
-    const loadAvatar = () => {
-      try {
-        setAvatarUrl(
-          window.localStorage.getItem(`ccislsg_avatar_${user.id}`)
-        );
-      } catch {
-        setAvatarUrl(null);
-      }
-    };
-    loadAvatar();
-    window.addEventListener("ccislsg_avatar_updated", loadAvatar);
-    window.addEventListener("storage", loadAvatar);
     return () => {
-      window.removeEventListener("ccislsg_avatar_updated", loadAvatar);
-      window.removeEventListener("storage", loadAvatar);
-    };
-  }, [user?.id]);
-
-  return () => {
       mounted = false;
     };
   }, [router]);
@@ -287,29 +267,7 @@ export default function DashboardPage() {
   }
 
   if (loading || !user || !snapshot) {
-    const [avatarUrl, setAvatarUrl] = React.useState<string | null>(null);
-
-  React.useEffect(() => {
-    if (!user?.id) return;
-    const loadAvatar = () => {
-      try {
-        setAvatarUrl(
-          window.localStorage.getItem(`ccislsg_avatar_${user.id}`)
-        );
-      } catch {
-        setAvatarUrl(null);
-      }
-    };
-    loadAvatar();
-    window.addEventListener("ccislsg_avatar_updated", loadAvatar);
-    window.addEventListener("storage", loadAvatar);
-    return () => {
-      window.removeEventListener("ccislsg_avatar_updated", loadAvatar);
-      window.removeEventListener("storage", loadAvatar);
-    };
-  }, [user?.id]);
-
-  return (
+    return (
       <div className="flex min-h-screen items-center justify-center bg-ccis-cream/55">
         <div className="flex flex-col items-center gap-3">
           <CcislsgCrest className="animate-pulse" />
@@ -352,28 +310,6 @@ export default function DashboardPage() {
     (m) => m.status === "PENDING"
   ).length;
 
-  const [avatarUrl, setAvatarUrl] = React.useState<string | null>(null);
-
-  React.useEffect(() => {
-    if (!user?.id) return;
-    const loadAvatar = () => {
-      try {
-        setAvatarUrl(
-          window.localStorage.getItem(`ccislsg_avatar_${user.id}`)
-        );
-      } catch {
-        setAvatarUrl(null);
-      }
-    };
-    loadAvatar();
-    window.addEventListener("ccislsg_avatar_updated", loadAvatar);
-    window.addEventListener("storage", loadAvatar);
-    return () => {
-      window.removeEventListener("ccislsg_avatar_updated", loadAvatar);
-      window.removeEventListener("storage", loadAvatar);
-    };
-  }, [user?.id]);
-
   return (
     <div className="flex h-screen flex-col overflow-hidden bg-ccis-cream/40">
       {/* Static Top Header */}
@@ -405,29 +341,7 @@ export default function DashboardPage() {
               {visibleNavItems.map((item) => {
                 const Icon = item.icon;
                 const isActive = activeTab === item.key;
-                const [avatarUrl, setAvatarUrl] = React.useState<string | null>(null);
-
-  React.useEffect(() => {
-    if (!user?.id) return;
-    const loadAvatar = () => {
-      try {
-        setAvatarUrl(
-          window.localStorage.getItem(`ccislsg_avatar_${user.id}`)
-        );
-      } catch {
-        setAvatarUrl(null);
-      }
-    };
-    loadAvatar();
-    window.addEventListener("ccislsg_avatar_updated", loadAvatar);
-    window.addEventListener("storage", loadAvatar);
-    return () => {
-      window.removeEventListener("ccislsg_avatar_updated", loadAvatar);
-      window.removeEventListener("storage", loadAvatar);
-    };
-  }, [user?.id]);
-
-  return (
+                return (
                   <button
                     key={item.key}
                     type="button"
@@ -809,29 +723,7 @@ export default function DashboardPage() {
                     },
                   ].map((obj) => {
                     const Icon = obj.icon;
-                    const [avatarUrl, setAvatarUrl] = React.useState<string | null>(null);
-
-  React.useEffect(() => {
-    if (!user?.id) return;
-    const loadAvatar = () => {
-      try {
-        setAvatarUrl(
-          window.localStorage.getItem(`ccislsg_avatar_${user.id}`)
-        );
-      } catch {
-        setAvatarUrl(null);
-      }
-    };
-    loadAvatar();
-    window.addEventListener("ccislsg_avatar_updated", loadAvatar);
-    window.addEventListener("storage", loadAvatar);
-    return () => {
-      window.removeEventListener("ccislsg_avatar_updated", loadAvatar);
-      window.removeEventListener("storage", loadAvatar);
-    };
-  }, [user?.id]);
-
-  return (
+                    return (
                       <div
                         key={obj.num}
                         className="group cursor-default rounded-xl border border-ccis-ink/15 bg-ccis-cream/40 p-5 transition-all duration-300 ease-out hover:-translate-y-1 hover:border-ccis-ink/35 hover:bg-white hover:shadow-[0_18px_36px_-8px_rgba(0,0,0,0.65)]"
