@@ -1,6 +1,7 @@
 "use client";
 
 import * as React from "react";
+import { DropdownSelect } from "@/components/ui/dropdown-menu";
 import {
   Building2,
   ClipboardList,
@@ -141,6 +142,17 @@ export function OrganizationsTab({
     }
   }
 
+  const displayOrganizations = React.useMemo(
+    () =>
+      organizations.filter(
+        (org) =>
+          org.type !== "LSG" &&
+          org.code !== "CCISLSG" &&
+          org.name !== "Local Student Government"
+      ),
+    [organizations]
+  );
+
   return (
     <div className="space-y-6">
       <div className="flex flex-wrap items-center justify-between gap-3">
@@ -153,7 +165,7 @@ export function OrganizationsTab({
           </p>
         </div>
         <Badge variant="cream">
-          {organizations.length} Accredited Orgs
+          {displayOrganizations.length} Accredited Orgs
         </Badge>
       </div>
 
@@ -193,16 +205,16 @@ export function OrganizationsTab({
                 </div>
                 <div className="space-y-1">
                   <Label htmlFor="org-type">Type (OrgType)</Label>
-                  <select
-                    id="org-type"
+                  <DropdownSelect
                     value={type}
-                    onChange={(e) => setType(e.target.value as OrgType)}
-                    className="flex h-10 w-full rounded-md border border-ccis-ink/20 bg-white/90 px-3 text-sm text-ccis-ink focus:outline-none focus:ring-2 focus:ring-ccis-orange"
-                  >
-                    <option value="ORG">ORG — Recognized Student Org</option>
-                    <option value="LSG">LSG — Local Student Government</option>
-                    <option value="COUNCIL">COUNCIL — Academic Council</option>
-                  </select>
+                    onValueChange={(v) => setType(v as OrgType)}
+                    label="Type (OrgType)"
+                    options={[
+                      { value: "ORG", label: "ORG — Recognized Student Org" },
+                      { value: "LSG", label: "LSG — Local Student Government" },
+                      { value: "COUNCIL", label: "COUNCIL — Academic Council" },
+                    ]}
+                  />
                 </div>
                 <div className="space-y-1">
                   <Label htmlFor="org-desc">Description</Label>
@@ -243,33 +255,27 @@ export function OrganizationsTab({
               <form onSubmit={handleAssignOfficer} className="space-y-3">
                 <div className="space-y-1">
                   <Label htmlFor="officer-org">Organization</Label>
-                  <select
-                    id="officer-org"
+                  <DropdownSelect
                     value={selectedOrgForOfficer}
-                    onChange={(e) => setSelectedOrgForOfficer(e.target.value)}
-                    className="flex h-10 w-full rounded-md border border-ccis-ink/20 bg-white/90 px-3 text-sm text-ccis-ink"
-                  >
-                    {organizations.map((org) => (
-                      <option key={org.id} value={org.id}>
-                        {org.name}
-                      </option>
-                    ))}
-                  </select>
+                    onValueChange={setSelectedOrgForOfficer}
+                    label="Organization"
+                    options={displayOrganizations.map((org) => ({
+                      value: org.id,
+                      label: org.name,
+                    }))}
+                  />
                 </div>
                 <div className="space-y-1">
                   <Label htmlFor="officer-user">Constituent User</Label>
-                  <select
-                    id="officer-user"
+                  <DropdownSelect
                     value={selectedUserId}
-                    onChange={(e) => setSelectedUserId(e.target.value)}
-                    className="flex h-10 w-full rounded-md border border-ccis-ink/20 bg-white/90 px-3 text-sm text-ccis-ink"
-                  >
-                    {directoryUsers.map((u) => (
-                      <option key={u.id} value={u.id}>
-                        {u.fullName} ({u.studentNo || u.email})
-                      </option>
-                    ))}
-                  </select>
+                    onValueChange={setSelectedUserId}
+                    label="Constituent User"
+                    options={directoryUsers.map((u) => ({
+                      value: u.id,
+                      label: `${u.fullName} (${u.studentNo || u.email})`,
+                    }))}
+                  />
                 </div>
                 <Button
                   type="submit"
@@ -301,18 +307,15 @@ export function OrganizationsTab({
               <form onSubmit={handleAddRequirement} className="space-y-3">
                 <div className="space-y-1">
                   <Label htmlFor="req-org">Organization</Label>
-                  <select
-                    id="req-org"
+                  <DropdownSelect
                     value={selectedOrgForReq}
-                    onChange={(e) => setSelectedOrgForReq(e.target.value)}
-                    className="flex h-10 w-full rounded-md border border-ccis-ink/20 bg-white/90 px-3 text-sm text-ccis-ink"
-                  >
-                    {organizations.map((org) => (
-                      <option key={org.id} value={org.id}>
-                        {org.name}
-                      </option>
-                    ))}
-                  </select>
+                    onValueChange={setSelectedOrgForReq}
+                    label="Organization"
+                    options={displayOrganizations.map((org) => ({
+                      value: org.id,
+                      label: org.name,
+                    }))}
+                  />
                 </div>
                 <div className="space-y-1">
                   <Label htmlFor="req-name">Requirement Name</Label>
@@ -354,7 +357,7 @@ export function OrganizationsTab({
       )}
 
       <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
-        {organizations.map((org) => (
+        {displayOrganizations.map((org) => (
           <Card key={org.id} className="flex flex-col justify-between bg-ccis-paper">
             <CardHeader className="space-y-2 pb-3">
               <div className="flex items-center justify-between gap-2">

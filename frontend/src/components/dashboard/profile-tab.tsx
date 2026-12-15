@@ -1,6 +1,7 @@
 "use client";
 
 import * as React from "react";
+import { QRCodeSVG } from "qrcode.react";
 import {
   AtSign,
   Award,
@@ -664,33 +665,6 @@ export function ProfileTab({
         <div className="flex flex-col justify-between rounded-2xl border border-ccis-ink/15 bg-ccis-paper p-4 shadow-sm transition-all hover:shadow-md">
           <div className="flex items-center justify-between">
             <span className="font-subtext text-[11px] font-semibold uppercase tracking-wider text-ccis-espresso/75">
-              Hub Events
-            </span>
-            <button
-              type="button"
-              onClick={() => {
-                setIdFlipped(true);
-                setIdModalOpen(true);
-              }}
-              className="rounded-md bg-ccis-orange/10 px-2 py-0.5 font-subtext text-[10px] font-semibold text-ccis-orange hover:bg-ccis-orange/20"
-            >
-              Event QR →
-            </button>
-          </div>
-          <div className="mt-3">
-            <p className="font-display text-lg font-bold text-ccis-ink">
-              Assemblies Tracked
-            </p>
-            <p className="mt-1 flex items-center gap-1 font-subtext text-[11px] text-ccis-espresso/75">
-              <CalendarCheck className="h-3.5 w-3.5 text-emerald-600" />
-              CCIS Townhall &amp; Onboarding
-            </p>
-          </div>
-        </div>
-
-        <div className="flex flex-col justify-between rounded-2xl border border-ccis-ink/15 bg-ccis-paper p-4 shadow-sm transition-all hover:shadow-md">
-          <div className="flex items-center justify-between">
-            <span className="font-subtext text-[11px] font-semibold uppercase tracking-wider text-ccis-espresso/75">
               Academic Year
             </span>
             <span className="rounded-md bg-ccis-cream px-2 py-0.5 font-subtext text-[10px] font-semibold text-ccis-espresso">
@@ -728,7 +702,7 @@ export function ProfileTab({
             </p>
             <p className="mt-1 flex items-center gap-1.5 font-subtext text-[11px] text-ccis-espresso/75">
               <Key className="h-3.5 w-3.5 text-ccis-orange" />
-              Locker #B-14 • Lounge Wi-Fi Active
+              Lounge Wi-Fi Active
             </p>
           </div>
         </div>
@@ -756,7 +730,7 @@ export function ProfileTab({
                     },
                     {
                       key: "services",
-                      label: "Student Services & Concern Tracker",
+                      label: "Student Services",
                       icon: LifeBuoy,
                     },
                     {
@@ -1220,58 +1194,9 @@ export function ProfileTab({
               </div>
             )}
 
-            {/* TAB 3: Student Services & Concern Tracker */}
+            {/* TAB 3: Student Services */}
             {subTab === "services" && (
               <div className="space-y-6 p-5 sm:p-7">
-                <div className="flex flex-wrap items-center justify-between gap-3">
-                  <div>
-                    <h3 className="font-display text-lg font-bold text-ccis-ink">
-                      LSG Student Helpdesk &amp; Concern Tracker
-                    </h3>
-                    <p className="font-headline text-xs text-ccis-espresso/75">
-                      Track submitted welfare grievances, facility repairs, and
-                      council requests
-                    </p>
-                  </div>
-                  <Button
-                    type="button"
-                    variant="brand"
-                    size="sm"
-                    onClick={() => setConcernModalOpen(true)}
-                  >
-                    <PlusCircle className="h-4 w-4" />
-                    Submit Student Concern
-                  </Button>
-                </div>
-
-                <div className="space-y-2.5">
-                  {concerns.map((item) => (
-                    <div
-                      key={item.code}
-                      className="flex flex-col justify-between gap-2 rounded-xl border border-ccis-ink/15 bg-ccis-cream/35 p-4 sm:flex-row sm:items-center"
-                    >
-                      <div className="space-y-0.5">
-                        <div className="flex flex-wrap items-center gap-2">
-                          <span className="font-subtext text-[11px] font-bold text-ccis-espresso/70">
-                            {item.code}
-                          </span>
-                          <span className="font-headline text-sm font-bold text-ccis-ink">
-                            {item.title}
-                          </span>
-                        </div>
-                        <p className="font-subtext text-xs text-ccis-espresso/75">
-                          {item.meta}
-                        </p>
-                      </div>
-                      <span
-                        className={`shrink-0 self-start rounded-full px-2.5 py-1 font-subtext text-[11px] font-bold sm:self-center ${item.badgeClass}`}
-                      >
-                        {item.status}
-                      </span>
-                    </div>
-                  ))}
-                </div>
-
                 {/* Quick Hub Services */}
                 <div className="grid grid-cols-1 gap-3 border-t border-ccis-ink/10 pt-4 sm:grid-cols-3">
                   <div className="space-y-2 rounded-xl border border-ccis-ink/15 p-4">
@@ -1292,26 +1217,6 @@ export function ProfileTab({
                       }
                     >
                       Queue Print Job
-                    </Button>
-                  </div>
-                  <div className="space-y-2 rounded-xl border border-ccis-ink/15 p-4">
-                    <Lock className="h-5 w-5 text-emerald-700" />
-                    <h4 className="font-headline text-sm font-bold text-ccis-ink">
-                      LSG Student Locker
-                    </h4>
-                    <p className="font-subtext text-xs text-ccis-espresso/75">
-                      Locker #B-14 (CCIS 2F)
-                    </p>
-                    <Button
-                      type="button"
-                      variant="outline"
-                      size="sm"
-                      className="w-full"
-                      onClick={() =>
-                        copyValue("B14-7729", "Locker Combination Code")
-                      }
-                    >
-                      Copy Locker PIN
                     </Button>
                   </div>
                   <div className="space-y-2 rounded-xl border border-ccis-ink/15 p-4">
@@ -1347,35 +1252,6 @@ export function ProfileTab({
                   <h3 className="font-display text-lg font-bold text-ccis-ink">
                     LSG Directory Visibility &amp; Security
                   </h3>
-                  <div className="flex items-center justify-between rounded-xl border border-ccis-ink/15 p-4">
-                    <div className="flex items-start gap-3">
-                      <Smartphone className="mt-0.5 h-5 w-5 text-emerald-700" />
-                      <div>
-                        <p className="font-headline text-sm font-bold text-ccis-ink">
-                          Two-Factor Authentication (2FA)
-                        </p>
-                        <p className="font-subtext text-xs text-ccis-espresso/75">
-                          Protects your LSG E-Voting ballot &amp; Hub pass
-                        </p>
-                      </div>
-                    </div>
-                    <Button
-                      type="button"
-                      size="sm"
-                      variant={is2FAEnabled ? "brand" : "outline"}
-                      onClick={() => {
-                        setIs2FAEnabled((v) => !v);
-                        triggerToast(
-                          !is2FAEnabled
-                            ? "Two-Factor Authentication enabled"
-                            : "Two-Factor Authentication turned off"
-                        );
-                      }}
-                    >
-                      {is2FAEnabled ? "ENABLED" : "DISABLED"}
-                    </Button>
-                  </div>
-
                   <div className="flex items-center justify-between rounded-xl border border-ccis-ink/15 bg-ccis-cream/35 p-3.5">
                     <div className="flex items-center gap-3">
                       <Laptop className="h-4 w-4 text-ccis-orange" />
@@ -1623,7 +1499,7 @@ export function ProfileTab({
       {/* Digital LSG Pass Modal */}
       {idModalOpen && (
         <div
-          className="fixed inset-0 z-50 flex items-center justify-center bg-black/65 p-4 backdrop-blur-sm"
+          className="fixed inset-0 z-[100] !mt-0 flex items-center justify-center bg-black/65 p-4 backdrop-blur-sm"
           onClick={() => setIdModalOpen(false)}
         >
           <div
@@ -1683,12 +1559,19 @@ export function ProfileTab({
                   </p>
                 </div>
               ) : (
-                <div className="space-y-4 py-4 text-center">
+                <div className="flex flex-col items-center justify-center gap-3 py-4 text-center">
                   <span className="font-subtext text-[11px] font-bold uppercase tracking-wider text-ccis-primary">
                     LSG Event Check-In &amp; Hub Pass
                   </span>
-                  <div className="mx-auto inline-block rounded-2xl bg-white p-4 text-ccis-ink">
-                    <QrCode className="h-36 w-36" />
+                  <div className="flex items-center justify-center rounded-2xl bg-white p-4 text-ccis-ink">
+                    <QRCodeSVG
+                      value={JSON.stringify({
+                        id: user.id,
+                        studentNo: studentNo || user.email,
+                        fullName: user.fullName,
+                      })}
+                      size={144}
+                    />
                   </div>
                   <p className="font-subtext text-xs text-white/80">
                     {user.fullName} • {studentNo || user.email}

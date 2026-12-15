@@ -67,13 +67,13 @@ export class AuthService {
     let googleId = '';
 
     if (this.supabaseService.isConfigured()) {
-      const client = this.supabaseService.getClient();
-      const { data, error } = await client.auth.getUser(
+      const admin = this.supabaseService.getAdminClient();
+      const { data, error } = await admin.auth.getUser(
         dto.supabaseAccessToken.trim(),
       );
       if (error || !data.user?.email) {
         throw new UnauthorizedException(
-          'Invalid or expired Supabase Google OAuth session.',
+          error?.message || 'Invalid or expired Supabase Google OAuth session.',
         );
       }
       const googleIdentity = data.user.identities?.find(
@@ -457,7 +457,6 @@ export class AuthService {
           .from('officers_table')
           .insert({
             email,
-            username: master.student_no,
             full_name: master.full_name,
             role: 'STUDENT',
             college_id: master.college_id,

@@ -1,6 +1,8 @@
 "use client";
 
 import * as React from "react";
+import { DropdownSelect } from "@/components/ui/dropdown-menu";
+import { ActionSuccessAlert } from "@/components/ui/alert";
 import {
   CheckCircle2,
   Clock,
@@ -43,8 +45,18 @@ export function MembershipsTab({
   preselectedOrgId,
   onRefresh,
 }: MembershipsTabProps) {
+  const selectableOrganizations = React.useMemo(
+    () =>
+      organizations.filter(
+        (org) =>
+          org.type !== "LSG" &&
+          org.code !== "CCISLSG" &&
+          org.name !== "Local Student Government"
+      ),
+    [organizations]
+  );
   const [organizationId, setOrganizationId] = React.useState(
-    preselectedOrgId || organizations[0]?.id || ""
+    preselectedOrgId || selectableOrganizations[0]?.id || ""
   );
   const [remarks, setRemarks] = React.useState("");
   const [fileUrls, setFileUrls] = React.useState<Record<string, string>>({});
@@ -56,12 +68,12 @@ export function MembershipsTab({
   React.useEffect(() => {
     if (preselectedOrgId) {
       setOrganizationId(preselectedOrgId);
-    } else if (!organizationId && organizations[0]?.id) {
-      setOrganizationId(organizations[0].id);
+    } else if (!organizationId && selectableOrganizations[0]?.id) {
+      setOrganizationId(selectableOrganizations[0].id);
     }
-  }, [preselectedOrgId, organizations, organizationId]);
+  }, [preselectedOrgId, selectableOrganizations, organizationId]);
 
-  const selectedOrg = organizations.find((o) => o.id === organizationId);
+  const selectedOrg = selectableOrganizations.find((o) => o.id === organizationId);
 
   async function handleApply(e: React.FormEvent) {
     e.preventDefault();
@@ -150,16 +162,13 @@ export function MembershipsTab({
         <Badge variant="cream">{memberships.length} Applications</Badge>
       </div>
 
-      {(feedback || error) && (
-        <div
-          className={`rounded-lg border px-4 py-2.5 font-subtext text-xs ${
-            error
-              ? "border-ccis-orange/60 bg-ccis-orange/10 text-ccis-ink"
-              : "border-ccis-ink/20 bg-ccis-primary/40 text-ccis-ink"
-          }`}
-        >
-          {error || feedback}
+      {error && (
+        <div className="rounded-lg border border-ccis-orange/60 bg-ccis-orange/10 px-4 py-2.5 font-subtext text-xs text-ccis-ink">
+          {error}
         </div>
+      )}
+      {feedback && (
+        <ActionSuccessAlert title="Membership updated" description={feedback} />
       )}
 
       <div className="grid grid-cols-1 gap-6 lg:grid-cols-12">
@@ -172,18 +181,15 @@ export function MembershipsTab({
             <form onSubmit={handleApply} className="space-y-4">
               <div className="space-y-1.5">
                 <Label htmlFor="apply-org">Target Organization</Label>
-                <select
-                  id="apply-org"
+                <DropdownSelect
                   value={organizationId}
-                  onChange={(e) => setOrganizationId(e.target.value)}
-                  className="flex h-10 w-full rounded-md border border-ccis-ink/20 bg-white/90 px-3 text-sm text-ccis-ink"
-                >
-                  {organizations.map((org) => (
-                    <option key={org.id} value={org.id}>
-                      {org.name} ({org.type})
-                    </option>
-                  ))}
-                </select>
+                  onValueChange={setOrganizationId}
+                  label="Target Organization"
+                  options={selectableOrganizations.map((org) => ({
+                    value: org.id,
+                    label: `${org.name} (${org.type})`,
+                  }))}
+                />
               </div>
 
               {selectedOrg && selectedOrg.requirements.length > 0 && (

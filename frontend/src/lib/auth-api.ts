@@ -19,18 +19,16 @@ export type EffectiveClearanceStanding = "CLEARED" | "BLOCKED" | "PENDING";
 export function resolveEffectiveClearance(params: {
   recordStatus?: ClearanceStatus | null;
   blockedEventsCount: number;
+  clearedEventsCount?: number;
   totalEventsCount: number;
 }): EffectiveClearanceStanding {
-  if (params.blockedEventsCount > 0 || params.recordStatus === "HOLD") {
+  if (params.blockedEventsCount > 0) {
+    return (params.clearedEventsCount ?? 0) > 0 ? "PENDING" : "BLOCKED";
+  }
+  if (params.recordStatus === "HOLD") {
     return "BLOCKED";
   }
-  if (params.recordStatus === "CLEARED") {
-    return "CLEARED";
-  }
-  if (params.recordStatus === "PENDING") {
-    return "PENDING";
-  }
-  return params.totalEventsCount > 0 ? "CLEARED" : "PENDING";
+  return "CLEARED";
 }
 
 export interface CollegeRecord {
@@ -749,7 +747,7 @@ function broadcastLocalHubSync(scope = "clearances") {
 export function subscribeToHubRealtime(
   onUpdate: (scope?: string) => void
 ): () => void {
-  if (typeof window === "undefined") return () => {};
+  if (typeof window === "undefined") return () => { };
 
   const token = getToken();
   let es: EventSource | null = null;

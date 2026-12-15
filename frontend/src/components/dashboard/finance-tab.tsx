@@ -1,6 +1,8 @@
 "use client";
 
 import * as React from "react";
+import { DropdownSelect } from "@/components/ui/dropdown-menu";
+import { ActionSuccessAlert } from "@/components/ui/alert";
 import { AnimatePresence, motion } from "framer-motion";
 import {
   CheckCircle2,
@@ -211,16 +213,13 @@ export function FinanceTab({
         </div>
       </div>
 
-      {(feedback || error) && (
-        <div
-          className={`rounded-lg border px-4 py-2.5 font-subtext text-xs ${
-            error
-              ? "border-ccis-orange/60 bg-ccis-orange/10 text-ccis-ink"
-              : "border-ccis-ink/20 bg-ccis-primary/40 text-ccis-ink"
-          }`}
-        >
-          {error || feedback}
+      {error && (
+        <div className="rounded-lg border border-ccis-orange/60 bg-ccis-orange/10 px-4 py-2.5 font-subtext text-xs text-ccis-ink">
+          {error}
         </div>
+      )}
+      {feedback && (
+        <ActionSuccessAlert title="Fee updated" description={feedback} />
       )}
 
       {selectedReceiptPayment?.receipt && (
@@ -318,7 +317,7 @@ export function FinanceTab({
             animate={{ opacity: 1 }}
             exit={{ opacity: 0 }}
             transition={{ duration: 0.2 }}
-            className="fixed inset-0 z-50 flex items-center justify-center bg-black/55 p-4 backdrop-blur-md"
+            className="fixed inset-0 z-[100] !mt-0 flex items-center justify-center bg-black/55 p-4 backdrop-blur-md"
             onClick={() => setShowAddFeeModal(false)}
           >
             <motion.div
@@ -358,18 +357,15 @@ export function FinanceTab({
                 <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
                   <div className="space-y-1">
                     <Label htmlFor="fee-org">Organization</Label>
-                    <select
-                      id="fee-org"
+                    <DropdownSelect
                       value={organizationId}
-                      onChange={(e) => setOrganizationId(e.target.value)}
-                      className="flex h-11 w-full rounded-md border border-ccis-ink/20 bg-white/90 px-3 text-sm text-ccis-ink focus:outline-none focus:ring-2 focus:ring-ccis-orange"
-                    >
-                      {organizations.map((org) => (
-                        <option key={org.id} value={org.id}>
-                          {org.name}
-                        </option>
-                      ))}
-                    </select>
+                      onValueChange={setOrganizationId}
+                      label="Organization"
+                      options={organizations.map((org) => ({
+                        value: org.id,
+                        label: org.name,
+                      }))}
+                    />
                   </div>
 
                   <div className="space-y-1">
@@ -399,15 +395,15 @@ export function FinanceTab({
 
                   <div className="space-y-1">
                     <Label htmlFor="fee-sem">Semester</Label>
-                    <select
-                      id="fee-sem"
+                    <DropdownSelect
                       value={semester}
-                      onChange={(e) => setSemester(e.target.value)}
-                      className="flex h-11 w-full rounded-md border border-ccis-ink/20 bg-white/90 px-3 text-sm text-ccis-ink focus:outline-none focus:ring-2 focus:ring-ccis-orange"
-                    >
-                      <option value="1st Semester">1st Semester</option>
-                      <option value="2nd Semester">2nd Semester</option>
-                    </select>
+                      onValueChange={setSemester}
+                      label="Semester"
+                      options={[
+                        { value: "1st Semester", label: "1st Semester" },
+                        { value: "2nd Semester", label: "2nd Semester" },
+                      ]}
+                    />
                   </div>
 
                   <div className="space-y-1">
@@ -423,18 +419,15 @@ export function FinanceTab({
 
                   <div className="space-y-1">
                     <Label htmlFor="fee-mode">Mode of Payment</Label>
-                    <select
-                      id="fee-mode"
+                    <DropdownSelect
                       value={adminDefaultMode}
-                      onChange={(e) => setAdminDefaultMode(e.target.value)}
-                      className="flex h-11 w-full rounded-md border border-ccis-ink/20 bg-white/90 px-3 text-sm text-ccis-ink focus:outline-none focus:ring-2 focus:ring-ccis-orange"
-                    >
-                      {PAYMENT_MODES.map((m) => (
-                        <option key={m.value} value={m.value}>
-                          {m.label}
-                        </option>
-                      ))}
-                    </select>
+                      onValueChange={setAdminDefaultMode}
+                      label="Mode of Payment"
+                      options={PAYMENT_MODES.map((m) => ({
+                        value: m.value,
+                        label: m.label,
+                      }))}
+                    />
                   </div>
                 </div>
 

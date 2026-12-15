@@ -1,6 +1,8 @@
 "use client";
 
 import * as React from "react";
+import { DropdownSelect } from "@/components/ui/dropdown-menu";
+import { ActionSuccessAlert } from "@/components/ui/alert";
 import {
   AlertTriangle,
   Ban,
@@ -198,6 +200,7 @@ export function ClearancesTab({
   const myStanding = resolveEffectiveClearance({
     recordStatus: myLatestClearance?.status,
     blockedEventsCount: myBlockedEvents.length,
+    clearedEventsCount: myClearedEvents.length,
     totalEventsCount: clearanceEvents.length,
   });
   const isOverallBlocked = myStanding === "BLOCKED";
@@ -366,16 +369,13 @@ export function ClearancesTab({
         </div>
       </div>
 
-      {(feedback || error) && (
-        <div
-          className={`rounded-lg border px-4 py-2.5 font-subtext text-xs ${
-            error
-              ? "border-red-500/50 bg-red-500/10 text-red-900"
-              : "border-ccis-ink/20 bg-ccis-primary/40 text-ccis-ink"
-          }`}
-        >
-          {error || feedback}
+      {error && (
+        <div className="rounded-lg border border-red-500/50 bg-red-500/10 px-4 py-2.5 font-subtext text-xs text-red-900">
+          {error}
         </div>
+      )}
+      {feedback && (
+        <ActionSuccessAlert title="Clearance updated" description={feedback} />
       )}
 
       {/* Personal Clearance Summary Banner */}
@@ -586,22 +586,19 @@ export function ClearancesTab({
 
                 <div className="space-y-1 lg:col-span-2">
                   <Label htmlFor="ev-org">Scope / Organization</Label>
-                  <select
-                    id="ev-org"
+                  <DropdownSelect
                     value={eventOrgId}
-                    onChange={(e) => setEventOrgId(e.target.value)}
-                    className="flex h-11 w-full rounded-md border border-ccis-ink/20 bg-white/90 px-3 text-sm text-ccis-ink"
-                  >
-                    {organizations.map((org) => (
-                      <option key={org.id} value={org.id}>
-                        {org.name} (
-                        {org.type === "LSG" || org.type === "COUNCIL"
+                    onValueChange={setEventOrgId}
+                    label="Scope / Organization"
+                    options={organizations.map((org) => ({
+                      value: org.id,
+                      label: `${org.name} (${
+                        org.type === "LSG" || org.type === "COUNCIL"
                           ? "All CCIS Students"
-                          : "Program Members"}
-                        )
-                      </option>
-                    ))}
-                  </select>
+                          : "Program Members"
+                      })`,
+                    }))}
+                  />
                 </div>
 
                 <div className="space-y-1">
@@ -616,19 +613,17 @@ export function ClearancesTab({
 
                 <div className="space-y-1">
                   <Label htmlFor="ev-default">Initial Student Status</Label>
-                  <select
-                    id="ev-default"
+                  <DropdownSelect
                     value={eventDefaultStatus}
-                    onChange={(e) =>
-                      setEventDefaultStatus(
-                        e.target.value as EventClearanceStatus
-                      )
+                    onValueChange={(v) =>
+                      setEventDefaultStatus(v as EventClearanceStatus)
                     }
-                    className="flex h-11 w-full rounded-md border border-ccis-ink/20 bg-white/90 px-3 text-sm text-ccis-ink"
-                  >
-                    <option value="CLEARED">CLEARED (Block absentees)</option>
-                    <option value="BLOCKED">BLOCKED (Clear attendees)</option>
-                  </select>
+                    label="Initial Student Status"
+                    options={[
+                      { value: "CLEARED", label: "CLEARED (Block absentees)" },
+                      { value: "BLOCKED", label: "BLOCKED (Clear attendees)" },
+                    ]}
+                  />
                 </div>
 
                 <div className="space-y-1 lg:col-span-2">
@@ -1087,18 +1082,16 @@ export function ClearancesTab({
               >
                 <div className="space-y-1">
                   <Label htmlFor="clr-user">Student / Constituent</Label>
-                  <select
-                    id="clr-user"
+                  <DropdownSelect
                     value={userId}
-                    onChange={(e) => setUserId(e.target.value)}
-                    className="flex h-11 w-full rounded-md border border-ccis-ink/20 bg-white/90 px-3 text-sm text-ccis-ink"
-                  >
-                    {directoryUsers.map((u) => (
-                      <option key={u.id} value={u.id}>
-                        {u.fullName} ({u.studentNo || u.email})
-                      </option>
-                    ))}
-                  </select>
+                    onValueChange={setUserId}
+                    label="Student / Constituent"
+                    placeholder="No signed-in students yet"
+                    options={directoryUsers.map((u) => ({
+                      value: u.id,
+                      label: `${u.fullName} (${u.studentNo || u.email})`,
+                    }))}
+                  />
                 </div>
                 <div className="space-y-1">
                   <Label htmlFor="clr-sem">Semester</Label>
@@ -1111,18 +1104,16 @@ export function ClearancesTab({
                 </div>
                 <div className="space-y-1">
                   <Label htmlFor="clr-status">Status (ClearanceStatus)</Label>
-                  <select
-                    id="clr-status"
+                  <DropdownSelect
                     value={status}
-                    onChange={(e) =>
-                      setStatus(e.target.value as ClearanceStatus)
-                    }
-                    className="flex h-11 w-full rounded-md border border-ccis-ink/20 bg-white/90 px-3 text-sm text-ccis-ink"
-                  >
-                    <option value="CLEARED">CLEARED</option>
-                    <option value="PENDING">PENDING</option>
-                    <option value="HOLD">HOLD</option>
-                  </select>
+                    onValueChange={(v) => setStatus(v as ClearanceStatus)}
+                    label="Status (ClearanceStatus)"
+                    options={[
+                      { value: "CLEARED", label: "CLEARED" },
+                      { value: "PENDING", label: "PENDING" },
+                      { value: "HOLD", label: "BLOCKED (HOLD)" },
+                    ]}
+                  />
                 </div>
                 <div className="flex items-end">
                   <Button
@@ -1152,6 +1143,7 @@ export function ClearancesTab({
           const rowStanding = resolveEffectiveClearance({
             recordStatus: c.status,
             blockedEventsCount: blockedList.length,
+            clearedEventsCount: c.eventSummary?.clearedEventsCount ?? 0,
             totalEventsCount:
               c.eventSummary?.totalEvents ?? clearanceEvents.length,
           });
@@ -1224,7 +1216,7 @@ export function ClearancesTab({
                             disabled={updatingId === c.id || c.status === st}
                             onClick={() => handleQuickStatus(c, st)}
                           >
-                            {st}
+                            {st === "HOLD" ? "BLOCKED" : st}
                           </Button>
                         )
                       )}

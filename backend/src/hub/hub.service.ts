@@ -565,7 +565,11 @@ export class HubService {
         );
         // Keep status strictly aligned if student has any blocked events
         const alignedStatus =
-          eventSummary.blockedEvents.length > 0 ? 'HOLD' : c.status;
+          eventSummary.blockedEvents.length > 0
+            ? eventSummary.clearedEventsCount > 0
+              ? 'PENDING'
+              : 'HOLD'
+            : 'CLEARED';
         return {
           ...c,
           status: alignedStatus,
@@ -973,7 +977,11 @@ export class HubService {
         c.semester,
       );
       const alignedStatus =
-        eventSummary.blockedEvents.length > 0 ? 'HOLD' : c.status;
+        eventSummary.blockedEvents.length > 0
+          ? eventSummary.clearedEventsCount > 0
+            ? 'PENDING'
+            : 'HOLD'
+          : 'CLEARED';
       return {
         ...c,
         status: alignedStatus,
@@ -1415,6 +1423,11 @@ export class HubService {
     const xenditSecretKey = process.env.XENDIT_SECRET_KEY
       ?.trim()
       .replace(/^["']|["']$/g, '');
+    if (xenditSecretKey?.startsWith('xnd_public_')) {
+      throw new BadRequestException(
+        'XENDIT_SECRET_KEY is set to a Xendit public key (xnd_public_...). Replace it with a Secret Key (xnd_development_... or xnd_production_...) in backend/.env.',
+      );
+    }
     const frontendUrl =
       process.env.FRONTEND_URL?.trim() || 'http://localhost:3000';
 
@@ -2331,7 +2344,6 @@ export class HubService {
           .from('officers_table')
           .insert({
             email,
-            username: master.student_no,
             full_name: master.full_name,
             role: 'STUDENT',
             college_id: master.college_id || input.collegeId,

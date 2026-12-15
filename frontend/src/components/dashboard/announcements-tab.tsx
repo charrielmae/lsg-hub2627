@@ -2,7 +2,9 @@
 
 import * as React from "react";
 import { Loader2, Megaphone, Plus, Trash2 } from "lucide-react";
+import { ActionSuccessAlert } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
+import { DropdownSelect } from "@/components/ui/dropdown-menu";
 import { Button } from "@/components/ui/button";
 import {
   Card,
@@ -42,6 +44,10 @@ export function AnnouncementsTab({
   const [publishing, setPublishing] = React.useState(false);
   const [deletingId, setDeletingId] = React.useState<string | null>(null);
   const [error, setError] = React.useState<string | null>(null);
+  const [successAlert, setSuccessAlert] = React.useState<{
+    title: string;
+    description: string;
+  } | null>(null);
 
   React.useEffect(() => {
     if (!organizationId && organizations[0]?.id) {
@@ -63,6 +69,11 @@ export function AnnouncementsTab({
       await createAnnouncementApi({ organizationId, title, body });
       setTitle("");
       setBody("");
+      setSuccessAlert({
+        title: "Announcement published",
+        description:
+          "Your announcement has been posted and is now visible to students.",
+      });
       await onRefresh();
     } catch (err) {
       setError(
@@ -128,6 +139,13 @@ export function AnnouncementsTab({
         </div>
       )}
 
+      {successAlert && (
+        <ActionSuccessAlert
+          title={successAlert.title}
+          description={successAlert.description}
+        />
+      )}
+
       {isStaff && (
         <Card className="bg-ccis-paper">
           <CardHeader className="pb-3">
@@ -142,18 +160,15 @@ export function AnnouncementsTab({
               <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
                 <div className="space-y-1">
                   <Label htmlFor="ann-org">Issuing Organization</Label>
-                  <select
-                    id="ann-org"
+                  <DropdownSelect
                     value={organizationId}
-                    onChange={(e) => setOrganizationId(e.target.value)}
-                    className="flex h-11 w-full rounded-md border border-ccis-ink/20 bg-white/90 px-3 text-sm text-ccis-ink"
-                  >
-                    {organizations.map((org) => (
-                      <option key={org.id} value={org.id}>
-                        {org.name}
-                      </option>
-                    ))}
-                  </select>
+                    onValueChange={setOrganizationId}
+                    label="Issuing Organization"
+                    options={organizations.map((org) => ({
+                      value: org.id,
+                      label: org.name,
+                    }))}
+                  />
                 </div>
                 <div className="space-y-1 sm:col-span-2">
                   <Label htmlFor="ann-title">Headline</Label>
