@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import { ToastViewport } from "@/components/ui/toast";
 import "./globals.css";
 
 export const metadata: Metadata = {
@@ -31,6 +32,7 @@ export default function RootLayout({
         className="min-h-screen bg-ccis-cream/45 text-ccis-ink"
       >
         {children}
+        <ToastViewport />
       </body>
     </html>
   );

@@ -50,7 +50,6 @@ export function MembershipsTab({
       organizations.filter(
         (org) =>
           org.type !== "LSG" &&
-          org.code !== "CCISLSG" &&
           org.name !== "Local Student Government"
       ),
     [organizations]

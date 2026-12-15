@@ -33,7 +33,7 @@ import { OrganizationsTab } from "@/components/dashboard/organizations-tab";
 import { ProfileTab } from "@/components/dashboard/profile-tab";
 import { AdminConsoleTab } from "@/components/dashboard/admin-console-tab";
 import { StudentsTab } from "@/components/dashboard/students-tab";
-import { Avatar, AvatarFallback } from "@/components/ui/avatar";
+import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import {
@@ -199,7 +199,29 @@ export default function DashboardPage() {
       }
     }, 2500);
 
+    const [avatarUrl, setAvatarUrl] = React.useState<string | null>(null);
+
+  React.useEffect(() => {
+    if (!user?.id) return;
+    const loadAvatar = () => {
+      try {
+        setAvatarUrl(
+          window.localStorage.getItem(`ccislsg_avatar_${user.id}`)
+        );
+      } catch {
+        setAvatarUrl(null);
+      }
+    };
+    loadAvatar();
+    window.addEventListener("ccislsg_avatar_updated", loadAvatar);
+    window.addEventListener("storage", loadAvatar);
     return () => {
+      window.removeEventListener("ccislsg_avatar_updated", loadAvatar);
+      window.removeEventListener("storage", loadAvatar);
+    };
+  }, [user?.id]);
+
+  return () => {
       active = false;
       unsubscribeStream();
       if (supaChannel && supabaseClient) {
@@ -231,7 +253,29 @@ export default function DashboardPage() {
         if (mounted) setLoading(false);
       }
     })();
+    const [avatarUrl, setAvatarUrl] = React.useState<string | null>(null);
+
+  React.useEffect(() => {
+    if (!user?.id) return;
+    const loadAvatar = () => {
+      try {
+        setAvatarUrl(
+          window.localStorage.getItem(`ccislsg_avatar_${user.id}`)
+        );
+      } catch {
+        setAvatarUrl(null);
+      }
+    };
+    loadAvatar();
+    window.addEventListener("ccislsg_avatar_updated", loadAvatar);
+    window.addEventListener("storage", loadAvatar);
     return () => {
+      window.removeEventListener("ccislsg_avatar_updated", loadAvatar);
+      window.removeEventListener("storage", loadAvatar);
+    };
+  }, [user?.id]);
+
+  return () => {
       mounted = false;
     };
   }, [router]);
@@ -243,7 +287,29 @@ export default function DashboardPage() {
   }
 
   if (loading || !user || !snapshot) {
-    return (
+    const [avatarUrl, setAvatarUrl] = React.useState<string | null>(null);
+
+  React.useEffect(() => {
+    if (!user?.id) return;
+    const loadAvatar = () => {
+      try {
+        setAvatarUrl(
+          window.localStorage.getItem(`ccislsg_avatar_${user.id}`)
+        );
+      } catch {
+        setAvatarUrl(null);
+      }
+    };
+    loadAvatar();
+    window.addEventListener("ccislsg_avatar_updated", loadAvatar);
+    window.addEventListener("storage", loadAvatar);
+    return () => {
+      window.removeEventListener("ccislsg_avatar_updated", loadAvatar);
+      window.removeEventListener("storage", loadAvatar);
+    };
+  }, [user?.id]);
+
+  return (
       <div className="flex min-h-screen items-center justify-center bg-ccis-cream/55">
         <div className="flex flex-col items-center gap-3">
           <CcislsgCrest className="animate-pulse" />
@@ -286,6 +352,28 @@ export default function DashboardPage() {
     (m) => m.status === "PENDING"
   ).length;
 
+  const [avatarUrl, setAvatarUrl] = React.useState<string | null>(null);
+
+  React.useEffect(() => {
+    if (!user?.id) return;
+    const loadAvatar = () => {
+      try {
+        setAvatarUrl(
+          window.localStorage.getItem(`ccislsg_avatar_${user.id}`)
+        );
+      } catch {
+        setAvatarUrl(null);
+      }
+    };
+    loadAvatar();
+    window.addEventListener("ccislsg_avatar_updated", loadAvatar);
+    window.addEventListener("storage", loadAvatar);
+    return () => {
+      window.removeEventListener("ccislsg_avatar_updated", loadAvatar);
+      window.removeEventListener("storage", loadAvatar);
+    };
+  }, [user?.id]);
+
   return (
     <div className="flex h-screen flex-col overflow-hidden bg-ccis-cream/40">
       {/* Static Top Header */}
@@ -317,7 +405,29 @@ export default function DashboardPage() {
               {visibleNavItems.map((item) => {
                 const Icon = item.icon;
                 const isActive = activeTab === item.key;
-                return (
+                const [avatarUrl, setAvatarUrl] = React.useState<string | null>(null);
+
+  React.useEffect(() => {
+    if (!user?.id) return;
+    const loadAvatar = () => {
+      try {
+        setAvatarUrl(
+          window.localStorage.getItem(`ccislsg_avatar_${user.id}`)
+        );
+      } catch {
+        setAvatarUrl(null);
+      }
+    };
+    loadAvatar();
+    window.addEventListener("ccislsg_avatar_updated", loadAvatar);
+    window.addEventListener("storage", loadAvatar);
+    return () => {
+      window.removeEventListener("ccislsg_avatar_updated", loadAvatar);
+      window.removeEventListener("storage", loadAvatar);
+    };
+  }, [user?.id]);
+
+  return (
                   <button
                     key={item.key}
                     type="button"
@@ -518,7 +628,7 @@ export default function DashboardPage() {
               </section>
 
               {/* Recent Events Showcase (Sangka 2026 Cover + Fading Gallery) */}
-              <RecentEventsShowcase />
+              <RecentEventsShowcase isStaff={isStaff} />
 
               {/* Recent Announcements + Quick Actions */}
               <div className="grid grid-cols-1 gap-6 lg:grid-cols-12">
@@ -699,7 +809,29 @@ export default function DashboardPage() {
                     },
                   ].map((obj) => {
                     const Icon = obj.icon;
-                    return (
+                    const [avatarUrl, setAvatarUrl] = React.useState<string | null>(null);
+
+  React.useEffect(() => {
+    if (!user?.id) return;
+    const loadAvatar = () => {
+      try {
+        setAvatarUrl(
+          window.localStorage.getItem(`ccislsg_avatar_${user.id}`)
+        );
+      } catch {
+        setAvatarUrl(null);
+      }
+    };
+    loadAvatar();
+    window.addEventListener("ccislsg_avatar_updated", loadAvatar);
+    window.addEventListener("storage", loadAvatar);
+    return () => {
+      window.removeEventListener("ccislsg_avatar_updated", loadAvatar);
+      window.removeEventListener("storage", loadAvatar);
+    };
+  }, [user?.id]);
+
+  return (
                       <div
                         key={obj.num}
                         className="group cursor-default rounded-xl border border-ccis-ink/15 bg-ccis-cream/40 p-5 transition-all duration-300 ease-out hover:-translate-y-1 hover:border-ccis-ink/35 hover:bg-white hover:shadow-[0_18px_36px_-8px_rgba(0,0,0,0.65)]"
@@ -828,6 +960,9 @@ export default function DashboardPage() {
               title="Open Student Profile"
             >
               <Avatar className="h-9 w-9">
+                {avatarUrl && (
+                  <AvatarImage src={avatarUrl} alt={user.fullName} />
+                )}
                 <AvatarFallback className="text-xs">{initials}</AvatarFallback>
               </Avatar>
               <div className="min-w-0">

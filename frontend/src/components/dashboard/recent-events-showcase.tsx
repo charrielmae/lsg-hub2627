@@ -1,7 +1,7 @@
 "use client";
 
 import * as React from "react";
-import { ChevronLeft, ChevronRight, Sparkles } from "lucide-react";
+import { ChevronLeft, ChevronRight, Sparkles, Trash2 } from "lucide-react";
 import {
   Card,
   CardContent,
@@ -76,7 +76,11 @@ const RECENT_EVENT_SLIDES: EventSlide[] = [
   },
 ];
 
-export function RecentEventsShowcase() {
+export function RecentEventsShowcase({
+  isStaff = false,
+}: {
+  isStaff?: boolean;
+}) {
   const [activeIndex, setActiveIndex] = React.useState(0);
   const [isHovered, setIsHovered] = React.useState(false);
 
@@ -96,7 +100,30 @@ export function RecentEventsShowcase() {
       setActiveIndex((prev) => (prev + 1) % RECENT_EVENT_SLIDES.length);
     }, 2800);
 
-    return () => {
+    function handleDeleteSlide(e: React.MouseEvent, id: string) {
+    e.stopPropagation();
+    if (id.startsWith("custom-")) {
+      const next = customSlides.filter((s) => s.id !== id);
+      window.localStorage.setItem("ccislsg_recent_events", JSON.stringify(next));
+      setCustomSlides(next);
+    } else {
+      try {
+        const raw = window.localStorage.getItem("ccislsg_hidden_default_events");
+        const parsed = raw ? JSON.parse(raw) : [];
+        const nextHidden = Array.isArray(parsed) ? [...parsed, id] : [id];
+        window.localStorage.setItem(
+          "ccislsg_hidden_default_events",
+          JSON.stringify(nextHidden)
+        );
+      } catch {
+        // ignore
+      }
+    }
+    window.dispatchEvent(new Event("ccislsg_recent_events_updated"));
+    setActiveIndex(0);
+  }
+
+  return () => {
       window.clearTimeout(firstFadeTimer);
       window.clearInterval(cycleInterval);
     };
@@ -110,12 +137,116 @@ export function RecentEventsShowcase() {
     );
   }
 
-  function handleNext(e: React.MouseEvent) {
+  const [customSlides, setCustomSlides] = React.useState<EventSlide[]>([]);
+  const [hiddenDefaultIds, setHiddenDefaultIds] = React.useState<string[]>([]);
+
+  React.useEffect(() => {
+    const load = () => {
+      try {
+        const raw = window.localStorage.getItem("ccislsg_recent_events");
+        const parsed = raw ? JSON.parse(raw) : [];
+        setCustomSlides(Array.isArray(parsed) ? parsed : []);
+        const hiddenRaw = window.localStorage.getItem(
+          "ccislsg_hidden_default_events"
+        );
+        const hiddenParsed = hiddenRaw ? JSON.parse(hiddenRaw) : [];
+        setHiddenDefaultIds(Array.isArray(hiddenParsed) ? hiddenParsed : []);
+      } catch {
+        setCustomSlides([]);
+        setHiddenDefaultIds([]);
+      }
+    };
+    load();
+    window.addEventListener("ccislsg_recent_events_updated", load);
+    window.addEventListener("storage", load);
+    function handleDeleteSlide(e: React.MouseEvent, id: string) {
     e.stopPropagation();
-    setActiveIndex((prev) => (prev + 1) % RECENT_EVENT_SLIDES.length);
+    if (id.startsWith("custom-")) {
+      const next = customSlides.filter((s) => s.id !== id);
+      window.localStorage.setItem("ccislsg_recent_events", JSON.stringify(next));
+      setCustomSlides(next);
+    } else {
+      try {
+        const raw = window.localStorage.getItem("ccislsg_hidden_default_events");
+        const parsed = raw ? JSON.parse(raw) : [];
+        const nextHidden = Array.isArray(parsed) ? [...parsed, id] : [id];
+        window.localStorage.setItem(
+          "ccislsg_hidden_default_events",
+          JSON.stringify(nextHidden)
+        );
+      } catch {
+        // ignore
+      }
+    }
+    window.dispatchEvent(new Event("ccislsg_recent_events_updated"));
+    setActiveIndex(0);
   }
 
-  const currentSlide = RECENT_EVENT_SLIDES[activeIndex];
+  return () => {
+      window.removeEventListener("ccislsg_recent_events_updated", load);
+      window.removeEventListener("storage", load);
+    };
+  }, []);
+
+  const slides = React.useMemo(
+    () => [
+      ...customSlides,
+      ...RECENT_EVENT_SLIDES.filter((s) => !hiddenDefaultIds.includes(s.id)),
+    ],
+    [customSlides, hiddenDefaultIds]
+  );
+
+  function handleNext(e: React.MouseEvent) {
+    e.stopPropagation();
+    setActiveIndex((prev) => (prev + 1) % slides.length);
+  }
+
+  const currentSlide =
+    slides.length > 0 ? slides[activeIndex % slides.length] : null;
+
+  function handleDeleteSlide(e: React.MouseEvent, id: string) {
+    e.stopPropagation();
+    if (id.startsWith("custom-")) {
+      const next = customSlides.filter((s) => s.id !== id);
+      window.localStorage.setItem("ccislsg_recent_events", JSON.stringify(next));
+      setCustomSlides(next);
+    } else {
+      try {
+        const raw = window.localStorage.getItem("ccislsg_hidden_default_events");
+        const parsed = raw ? JSON.parse(raw) : [];
+        const nextHidden = Array.isArray(parsed) ? [...parsed, id] : [id];
+        window.localStorage.setItem(
+          "ccislsg_hidden_default_events",
+          JSON.stringify(nextHidden)
+        );
+      } catch {
+        // ignore
+      }
+    }
+    window.dispatchEvent(new Event("ccislsg_recent_events_updated"));
+    setActiveIndex(0);
+  }
+
+  if (!currentSlide) {
+    return (
+      <Card className="bg-ccis-paper">
+        <CardHeader className="pb-3">
+          <CardDescription>COLLEGE HIGHLIGHTS &amp; ACTIVITIES</CardDescription>
+          <CardTitle className="flex items-center gap-2 text-xl">
+            <Sparkles className="h-4 w-4 text-ccis-orange" />
+            Recent Events
+          </CardTitle>
+        </CardHeader>
+        <CardContent>
+          <div className="flex aspect-[16/9] max-h-[500px] w-full items-center justify-center rounded-2xl border border-dashed border-ccis-ink/20 bg-ccis-cream/30 p-6 text-center">
+            <p className="font-subtext text-sm text-ccis-espresso/75">
+              No recent event photos uploaded yet.
+            </p>
+          </div>
+        </CardContent>
+      </Card>
+    );
+  }
 
   return (
     <Card className="bg-ccis-paper">
@@ -135,9 +266,32 @@ export function RecentEventsShowcase() {
           className="group relative aspect-[16/9] max-h-[500px] w-full cursor-pointer overflow-hidden rounded-2xl border border-ccis-ink/20 bg-neutral-950 transition-all duration-500 ease-out hover:-translate-y-1 hover:shadow-[0_28px_60px_-8px_rgba(0,0,0,0.9)]"
         >
           {/* Cross-Fading Full-Bleed Landscape Slides */}
-          {RECENT_EVENT_SLIDES.map((slide, idx) => {
+          {slides.map((slide, idx) => {
             const isActive = idx === activeIndex;
-            return (
+            function handleDeleteSlide(e: React.MouseEvent, id: string) {
+    e.stopPropagation();
+    if (id.startsWith("custom-")) {
+      const next = customSlides.filter((s) => s.id !== id);
+      window.localStorage.setItem("ccislsg_recent_events", JSON.stringify(next));
+      setCustomSlides(next);
+    } else {
+      try {
+        const raw = window.localStorage.getItem("ccislsg_hidden_default_events");
+        const parsed = raw ? JSON.parse(raw) : [];
+        const nextHidden = Array.isArray(parsed) ? [...parsed, id] : [id];
+        window.localStorage.setItem(
+          "ccislsg_hidden_default_events",
+          JSON.stringify(nextHidden)
+        );
+      } catch {
+        // ignore
+      }
+    }
+    window.dispatchEvent(new Event("ccislsg_recent_events_updated"));
+    setActiveIndex(0);
+  }
+
+  return (
               <div
                 key={slide.id}
                 aria-hidden={!isActive}
@@ -158,6 +312,19 @@ export function RecentEventsShowcase() {
 
           {/* Hover Black Shadow Vignette */}
           <div className="pointer-events-none absolute inset-0 z-20 bg-gradient-to-t from-black/90 via-black/35 to-black/10 opacity-0 transition-opacity duration-500 ease-out group-hover:opacity-100 group-hover:shadow-[inset_0_-140px_120px_-20px_rgba(0,0,0,0.95)]" />
+
+          {/* Delete button for all slides (admin only) */}
+          {isStaff && slides.length > 0 && (
+            <button
+              type="button"
+              onClick={(e) => handleDeleteSlide(e, currentSlide.id)}
+              aria-label="Delete event image"
+              className="absolute right-3 top-3 z-30 flex items-center gap-1 rounded-full border border-white/25 bg-black/70 px-2.5 py-1.5 text-[11px] font-semibold text-white backdrop-blur-sm transition-all hover:bg-red-600"
+            >
+              <Trash2 className="h-3.5 w-3.5" />
+              <span>Delete</span>
+            </button>
+          )}
 
           {/* Hover-Only Manual Prev / Next Arrows */}
           <button
@@ -198,7 +365,7 @@ export function RecentEventsShowcase() {
             </div>
 
             <div className="flex items-center gap-1.5 self-start sm:self-end">
-              {RECENT_EVENT_SLIDES.map((s, idx) => (
+              {slides.map((s, idx) => (
                 <button
                   key={s.id}
                   type="button"

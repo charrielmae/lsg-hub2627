@@ -222,6 +222,93 @@ export function FinanceTab({
         <ActionSuccessAlert title="Fee updated" description={feedback} />
       )}
 
+      {isStaff && (
+        <Card className="bg-ccis-paper">
+          <CardHeader className="pb-3">
+            <CardDescription>ADMIN • COLLECTION SUMMARY</CardDescription>
+            <CardTitle className="text-lg">
+              Fee Collection Summary ({payments.filter((p) => p.status === "PAID").length} Paid)
+            </CardTitle>
+          </CardHeader>
+          <CardContent className="space-y-4">
+            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+              <div className="rounded-xl border border-ccis-ink/15 bg-ccis-cream/40 p-3.5">
+                <p className="font-subtext text-[11px] font-semibold uppercase tracking-wider text-ccis-espresso/70">
+                  Total Collected
+                </p>
+                <p className="mt-1 font-display text-2xl font-bold text-ccis-ink">
+                  ₱
+                  {payments
+                    .filter((p) => p.status === "PAID")
+                    .reduce(
+                      (sum, p) =>
+                        sum +
+                        Number(
+                          displayedFees.find((f) => f.id === p.fee_item_id)
+                            ?.amount_centavos || 0
+                        ) / 100,
+                      0
+                    )
+                    .toLocaleString("en-PH", {
+                      minimumFractionDigits: 2,
+                      maximumFractionDigits: 2,
+                    })}
+                </p>
+              </div>
+              <div className="rounded-xl border border-ccis-ink/15 bg-ccis-cream/40 p-3.5">
+                <p className="font-subtext text-[11px] font-semibold uppercase tracking-wider text-ccis-espresso/70">
+                  Total Paid Receipts
+                </p>
+                <p className="mt-1 font-display text-2xl font-bold text-ccis-ink">
+                  {payments.filter((p) => p.status === "PAID").length}
+                </p>
+              </div>
+            </div>
+
+            {displayedFees.length > 0 && (
+              <div className="space-y-2">
+                <p className="font-subtext text-xs font-semibold text-ccis-espresso/80">
+                  Breakdown by Fee Item
+                </p>
+                <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+                  {displayedFees.map((fee) => {
+                    const paidForFee = payments.filter(
+                      (p) => p.fee_item_id === fee.id && p.status === "PAID"
+                    );
+                    const subtotal =
+                      (paidForFee.length * Number(fee.amount_centavos || 0)) /
+                      100;
+                    return (
+                      <div
+                        key={fee.id}
+                        className="flex items-center justify-between rounded-lg border border-ccis-ink/10 bg-white/80 px-3 py-2"
+                      >
+                        <div className="min-w-0">
+                          <p className="truncate font-headline text-xs font-bold text-ccis-ink">
+                            {fee.name}
+                          </p>
+                          <p className="font-subtext text-[11px] text-ccis-espresso/70">
+                            {paidForFee.length} student
+                            {paidForFee.length === 1 ? "" : "s"} paid
+                          </p>
+                        </div>
+                        <span className="font-mono text-xs font-bold text-emerald-700">
+                          ₱
+                          {subtotal.toLocaleString("en-PH", {
+                            minimumFractionDigits: 2,
+                            maximumFractionDigits: 2,
+                          })}
+                        </span>
+                      </div>
+                    );
+                  })}
+                </div>
+              </div>
+            )}
+          </CardContent>
+        </Card>
+      )}
+
       {selectedReceiptPayment?.receipt && (
         <Card className="border-ccis-orange bg-gradient-to-br from-ccis-paper via-ccis-cream/65 to-ccis-primary/35 shadow-md">
           <CardHeader className="pb-2">

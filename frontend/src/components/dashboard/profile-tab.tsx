@@ -2,6 +2,13 @@
 
 import * as React from "react";
 import { QRCodeSVG } from "qrcode.react";
+import { PlusIcon } from "lucide-react";
+import {
+  Avatar,
+  AvatarBadge,
+  AvatarFallback,
+  AvatarImage,
+} from "@/components/ui/avatar";
 import {
   AtSign,
   Award,
@@ -322,6 +329,39 @@ export function ProfileTab({
       m.organization?.type === "ORG"
   );
 
+  const [avatarUrl, setAvatarUrl] = React.useState<string | null>(null);
+
+  React.useEffect(() => {
+    try {
+      const saved = window.localStorage.getItem(`ccislsg_avatar_${user.id}`);
+      if (saved) setAvatarUrl(saved);
+    } catch {
+      // ignore
+    }
+  }, [user.id]);
+
+  function handleAvatarUpload(e: React.ChangeEvent<HTMLInputElement>) {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    const reader = new FileReader();
+    reader.onload = () => {
+      if (typeof reader.result === "string") {
+        setAvatarUrl(reader.result);
+        try {
+          window.localStorage.setItem(
+            `ccislsg_avatar_${user.id}`,
+            reader.result
+          );
+          window.dispatchEvent(new Event("ccislsg_avatar_updated"));
+          triggerToast("Profile photo updated.");
+        } catch {
+          triggerToast("Image is too large for browser storage.");
+        }
+      }
+    };
+    reader.readAsDataURL(file);
+  }
+
   const programCode = enrollment?.program ?? null;
   const programMeta = programCode ? PROGRAM_DETAILS[programCode] : null;
   const yearLevelDisplay = enrollment?.yearLevel
@@ -424,51 +464,6 @@ export function ProfileTab({
             }}
           />
 
-          {/* Top Left: Live Hub Status Selector */}
-          <div className="relative z-20 flex flex-wrap items-center gap-2 p-3 sm:p-4">
-            <div className="relative">
-              <button
-                type="button"
-                onClick={() => setStatusMenuOpen((o) => !o)}
-                className="inline-flex items-center gap-2 rounded-full border border-white/25 bg-black/40 px-3 py-1.5 font-subtext text-xs font-medium text-white backdrop-blur-md transition hover:bg-black/55"
-              >
-                <span
-                  className={`h-2 w-2 animate-pulse rounded-full ${hubStatus.dot}`}
-                />
-                <span>{hubStatus.label}</span>
-                <ChevronDown className="h-3.5 w-3.5 opacity-80" />
-              </button>
-
-              {statusMenuOpen && (
-                <div className="absolute left-0 z-30 mt-2 w-60 rounded-xl border border-ccis-ink/15 bg-ccis-paper p-1.5 shadow-xl">
-                  <p className="px-2.5 py-1 font-subtext text-[10px] font-bold uppercase tracking-wider text-ccis-espresso/60">
-                    Set LSG Hub Status
-                  </p>
-                  {HUB_STATUS_OPTIONS.map((opt) => (
-                    <button
-                      key={opt.label}
-                      type="button"
-                      onClick={() => {
-                        setHubStatus(opt);
-                        setStatusMenuOpen(false);
-                        triggerToast(`Hub status updated: ${opt.label}`);
-                      }}
-                      className="flex w-full items-center gap-2.5 rounded-lg px-2.5 py-2 text-left font-headline text-xs text-ccis-ink hover:bg-ccis-cream/70"
-                    >
-                      <span className={`h-2 w-2 rounded-full ${opt.dot}`} />
-                      <span>{opt.label}</span>
-                    </button>
-                  ))}
-                </div>
-              )}
-            </div>
-
-            <span className="hidden items-center gap-1.5 rounded-full border border-white/20 bg-white/15 px-3 py-1.5 font-subtext text-[11px] font-medium text-white backdrop-blur-md md:inline-flex">
-              <Shield className="h-3.5 w-3.5 text-amber-300" />
-              {programCode || "CCIS"} • {yearLevelDisplay} • CCIS Constituency
-            </span>
-          </div>
-
           {/* Top Right: Banner Theme Switcher */}
           <div className="absolute right-3 top-3 z-20 flex items-center gap-1.5 rounded-full border border-white/20 bg-black/35 px-2.5 py-1.5 backdrop-blur-md sm:right-4 sm:top-4">
             <span className="mr-1 hidden font-subtext text-[10px] text-white/90 sm:inline">
@@ -494,12 +489,31 @@ export function ProfileTab({
         <div className="px-5 pb-6 sm:px-8 sm:pb-7">
           <div className="relative z-10 -mt-12 flex flex-col justify-between gap-4 sm:-mt-14 lg:flex-row lg:items-end">
             <div className="flex flex-col gap-4 sm:flex-row sm:items-end sm:gap-5">
-              {/* Avatar */}
-              <div className="flex h-24 w-24 shrink-0 items-center justify-center rounded-full bg-ccis-ink font-display text-3xl font-bold text-ccis-cream shadow-md ring-4 ring-ccis-paper sm:h-28 sm:w-28">
-                {initials}
-              </div>
+              {/* Avatar (click to upload) */}
+              <label
+                title="Click to upload profile photo"
+                className="group relative shrink-0 cursor-pointer"
+              >
+                <Avatar className="h-24 w-24 border-0 shadow-md ring-4 ring-ccis-paper sm:h-28 sm:w-28">
+                  {avatarUrl && (
+                    <AvatarImage src={avatarUrl} alt={user.fullName} />
+                  )}
+                  <AvatarFallback className="bg-ccis-ink font-display text-3xl font-bold text-ccis-cream">
+                    {initials}
+                  </AvatarFallback>
+                  <AvatarBadge>
+                    <PlusIcon />
+                  </AvatarBadge>
+                </Avatar>
+                <input
+                  type="file"
+                  accept="image/*"
+                  onChange={handleAvatarUpload}
+                  className="hidden"
+                />
+              </label>
 
-              <div className="space-y-1.5 pt-1 sm:pb-1">
+              <div className="space-y-1.5 pt-2 sm:pt-14">
                 <div className="flex flex-wrap items-center gap-2">
                   <h2 className="font-display text-2xl font-bold tracking-tight text-ccis-ink sm:text-3xl">
                     {user.fullName}

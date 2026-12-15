@@ -1,6 +1,22 @@
 "use client";
 
 import * as React from "react";
+import { toast as toastNotify } from "@/components/ui/toast";
+
+const RECENT_EVENTS_STORAGE_KEY = "ccislsg_recent_events";
+const RECENT_EVENTS_UPDATED_EVENT = "ccislsg_recent_events_updated";
+
+function loadCustomEventSlides() {
+  if (typeof window === "undefined") return [];
+  try {
+    const raw = window.localStorage.getItem(RECENT_EVENTS_STORAGE_KEY);
+    if (!raw) return [];
+    const parsed = JSON.parse(raw);
+    return Array.isArray(parsed) ? parsed : [];
+  } catch {
+    return [];
+  }
+}
 import {
   Award,
   Calendar,
@@ -296,6 +312,7 @@ export function AdminConsoleTab({ user }: AdminConsoleTabProps) {
   const [qrCheckInTotal, setQrCheckInTotal] = React.useState(184);
 
   const [annModalOpen, setAnnModalOpen] = React.useState(false);
+  const [eventImageUrl, setEventImageUrl] = React.useState<string | null>(null);
   const [annTitle, setAnnTitle] = React.useState("");
   const [annBody, setAnnBody] = React.useState("");
 
@@ -476,9 +493,6 @@ export function AdminConsoleTab({ user }: AdminConsoleTabProps) {
               <span className="font-display text-sm font-bold text-ccis-ink sm:text-base">
                 CCIS LSG • Admin Console
               </span>
-              <span className="hidden items-center rounded-full border border-ccis-orange/30 bg-ccis-orange/10 px-2 py-0.5 text-[10px] font-bold uppercase tracking-wider text-ccis-orange sm:inline-flex">
-                Admin Interface Edition
-              </span>
             </div>
             <p className="text-[11px] text-ccis-espresso/75">
               {ayLabel} • {semLabel} • Governance &amp; Operations
@@ -487,52 +501,13 @@ export function AdminConsoleTab({ user }: AdminConsoleTabProps) {
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
-          <div className="relative">
-            <button
-              type="button"
-              onClick={() => setModeMenuOpen((v) => !v)}
-              className="inline-flex items-center gap-2 rounded-xl border border-emerald-200/80 bg-emerald-50 px-3 py-1.5 text-xs font-semibold text-emerald-700 hover:bg-emerald-100/80"
-            >
-              <span className={`h-2 w-2 rounded-full ${adminModeDot} animate-pulse`} />
-              <span>{adminMode}</span>
-              <ChevronDown className="h-3.5 w-3.5 opacity-75" />
-            </button>
-            {modeMenuOpen && (
-              <div className="absolute right-0 z-40 mt-2 w-60 rounded-2xl border border-ccis-ink/15 bg-ccis-paper p-1.5 shadow-xl">
-                <p className="px-2.5 py-1 text-[10px] font-bold uppercase tracking-wider text-ccis-espresso/60">
-                  Governance Mode
-                </p>
-                {[
-                  { label: "Term Active • Elections Open", dot: "bg-emerald-500" },
-                  { label: "Clearance Signing Window", dot: "bg-amber-500" },
-                  { label: "General Assembly Live", dot: "bg-ccis-orange/100" },
-                ].map((m) => (
-                  <button
-                    key={m.label}
-                    type="button"
-                    onClick={() => {
-                      setAdminMode(m.label);
-                      setAdminModeDot(m.dot);
-                      setModeMenuOpen(false);
-                      showToast(`Governance mode: ${m.label}`);
-                    }}
-                    className="flex w-full items-center gap-2 rounded-xl px-2.5 py-2 text-left text-xs font-medium text-ccis-ink hover:bg-ccis-cream/60"
-                  >
-                    <span className={`h-2 w-2 rounded-full ${m.dot}`} />
-                    {m.label}
-                  </button>
-                ))}
-              </div>
-            )}
-          </div>
-
           <button
             type="button"
             onClick={() => setAnnModalOpen(true)}
             className="inline-flex items-center gap-1.5 rounded-xl bg-ccis-orange px-3.5 py-2 text-xs font-semibold text-white shadow-sm hover:bg-ccis-orange/90"
           >
             <Megaphone className="h-3.5 w-3.5" />
-            <span>+ New Announcement</span>
+            <span>+ Upload Recent Event</span>
           </button>
 
           <div className="hidden items-center gap-2 rounded-xl border border-ccis-ink/15 bg-ccis-cream/45 py-1 pl-2 pr-3 sm:flex">
@@ -1180,7 +1155,7 @@ export function AdminConsoleTab({ user }: AdminConsoleTabProps) {
 
       {/* MODAL: Students Feedback & Concern Viewer */}
       {feedbackModalOpen && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/65 p-4 backdrop-blur-sm">
+        <div className="fixed inset-0 z-[100] !mt-0 flex items-center justify-center bg-slate-950/65 p-4 backdrop-blur-sm">
           <div className="flex max-h-[88vh] w-full max-w-2xl flex-col overflow-hidden rounded-2xl border border-ccis-ink/15 bg-ccis-paper shadow-2xl">
             <div className="flex items-start justify-between gap-3 border-b border-ccis-ink/15 p-5 sm:p-6">
               <div>
@@ -1333,7 +1308,7 @@ export function AdminConsoleTab({ user }: AdminConsoleTabProps) {
 
       {/* MODAL: Upcoming Events Manager */}
       {eventsModalOpen && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/65 p-4 backdrop-blur-sm">
+        <div className="fixed inset-0 z-[100] !mt-0 flex items-center justify-center bg-slate-950/65 p-4 backdrop-blur-sm">
           <div className="flex max-h-[90vh] w-full max-w-3xl flex-col overflow-hidden rounded-2xl border border-ccis-ink/15 bg-ccis-paper shadow-2xl">
             <div className="flex items-start justify-between gap-3 border-b border-ccis-ink/15 p-5 sm:p-6">
               <div>
@@ -1499,7 +1474,7 @@ export function AdminConsoleTab({ user }: AdminConsoleTabProps) {
 
       {/* MODAL: New Announcement */}
       {annModalOpen && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/60 p-4 backdrop-blur-sm">
+        <div className="fixed inset-0 z-[100] !mt-0 flex items-center justify-center bg-slate-950/60 p-4 backdrop-blur-sm">
           <div className="w-full max-w-md space-y-4 rounded-2xl border border-ccis-ink/15 bg-ccis-paper p-6 shadow-xl">
             <div className="flex items-center justify-between">
               <h3 className="font-display text-base font-bold">
@@ -1529,17 +1504,70 @@ export function AdminConsoleTab({ user }: AdminConsoleTabProps) {
                 className="w-full rounded-xl border border-ccis-ink/15 bg-ccis-cream/40 px-3 py-2 text-xs"
               />
             </div>
+            <input
+              type="file"
+              accept="image/*"
+              onChange={(e) => {
+                const file = e.target.files?.[0];
+                if (!file) return;
+                const reader = new FileReader();
+                reader.onload = () => {
+                  if (typeof reader.result === "string") {
+                    setEventImageUrl(reader.result);
+                  }
+                };
+                reader.readAsDataURL(file);
+              }}
+              className="w-full rounded-xl border border-ccis-ink/20 bg-ccis-cream/40 px-3 py-2 text-xs text-ccis-ink"
+            />
             <button
               type="button"
-              onClick={() => {
-                if (!annTitle.trim() || !annBody.trim()) {
-                  showToast("Please enter both a title and message summary");
+              onClick={async () => {
+                if (!annTitle.trim() || (!annBody.trim() && !eventImageUrl)) {
+                  showToast("Please enter a title and image or summary");
                   return;
                 }
+                await toastNotify.promise(
+                  new Promise<void>((resolve, reject) => {
+                    try {
+                      if (eventImageUrl) {
+                        const existing = loadCustomEventSlides();
+                        const next = [
+                          {
+                            id: `custom-${Date.now()}`,
+                            src: eventImageUrl,
+                            tag: "CCIS HIGHLIGHT",
+                            title: annTitle.trim(),
+                            subtitle:
+                              annBody.trim() ||
+                              "Uploaded by CCISLSG Admin for the Overview Recent Events showcase.",
+                            dateLabel: "2026",
+                          },
+                          ...existing,
+                        ];
+                        window.localStorage.setItem(
+                          RECENT_EVENTS_STORAGE_KEY,
+                          JSON.stringify(next)
+                        );
+                        window.dispatchEvent(
+                          new Event(RECENT_EVENTS_UPDATED_EVENT)
+                        );
+                      }
+                      resolve();
+                    } catch (err) {
+                      reject(err);
+                    }
+                  }),
+                  {
+                    loading: "Publishing event…",
+                    success: "Event published to Overview.",
+                    error: "Image is too large for browser storage.",
+                  }
+                );
                 setAnnTitle("");
                 setAnnBody("");
+                setEventImageUrl(null);
                 setAnnModalOpen(false);
-                showToast("Bulletin published to Student Hub!");
               }}
               className="w-full rounded-xl bg-ccis-orange py-2.5 text-xs font-semibold text-white hover:bg-ccis-orange/90"
             >
@@ -1551,7 +1579,7 @@ export function AdminConsoleTab({ user }: AdminConsoleTabProps) {
 
       {/* MODAL: Event QR Check-In */}
       {qrModalOpen && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/65 p-4 backdrop-blur-sm">
+        <div className="fixed inset-0 z-[100] !mt-0 flex items-center justify-center bg-slate-950/65 p-4 backdrop-blur-sm">
           <div className="w-full max-w-sm space-y-4 rounded-2xl border border-ccis-ink/15 bg-ccis-paper p-6 text-center shadow-xl">
             <div className="flex items-center justify-between">
               <span className="text-xs font-bold uppercase tracking-wider text-emerald-600">
