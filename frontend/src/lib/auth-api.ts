@@ -900,6 +900,9 @@ export interface StudentConcernRecord {
   title: string;
   message: string;
   is_anonymous: boolean;
+  sender_name?: string | null;
+  student_no?: string | null;
+  program?: string | null;
   status: string;
   created_at: string;
 }

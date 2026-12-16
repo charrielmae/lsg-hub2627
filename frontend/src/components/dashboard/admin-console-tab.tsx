@@ -1,6 +1,7 @@
 "use client";
 
 import * as React from "react";
+import { getStudentConcernsApi } from "@/lib/auth-api";
 import { toast as toastNotify } from "@/components/ui/toast";
 
 const RECENT_EVENTS_STORAGE_KEY = "ccislsg_recent_events";
@@ -278,7 +279,28 @@ export function AdminConsoleTab({ user }: AdminConsoleTabProps) {
   const [seatEmail, setSeatEmail] = React.useState("");
   const [seatTerm, setSeatTerm] = React.useState("");
 
-  const [benefits, setBenefits] = React.useState<BenefitItem[]>(INITIAL_BENEFITS);
+  const [benefits, setBenefits] = React.useState<BenefitItem[]>(() => {
+    if (typeof window === "undefined") return INITIAL_BENEFITS;
+    try {
+      const raw = window.localStorage.getItem("ccislsg_benefits");
+      if (raw) {
+        const parsed = JSON.parse(raw) as BenefitItem[];
+        if (Array.isArray(parsed)) return parsed;
+      }
+    } catch {
+      // ignore
+    }
+    return INITIAL_BENEFITS;
+  });
+
+  React.useEffect(() => {
+    try {
+      window.localStorage.setItem("ccislsg_benefits", JSON.stringify(benefits));
+      window.dispatchEvent(new Event("ccislsg_benefits_updated"));
+    } catch {
+      // ignore
+    }
+  }, [benefits]);
   const [benefitModalOpen, setBenefitModalOpen] = React.useState(false);
   const [editingBenefitIdx, setEditingBenefitIdx] = React.useState<number | null>(
     null
@@ -292,12 +314,114 @@ export function AdminConsoleTab({ user }: AdminConsoleTabProps) {
 
   const [feedbackEntries, setFeedbackEntries] =
     React.useState<FeedbackEntry[]>(INITIAL_FEEDBACK);
+
+  function saveFeedbackStatus(
+    id: string,
+    status: FeedbackEntry["status"]
+  ) {
+    try {
+      const raw = window.localStorage.getItem("ccislsg_feedback_statuses");
+      const map = raw ? (JSON.parse(raw) as Record<string, FeedbackEntry["status"]>) : {};
+      map[id] = status;
+      window.localStorage.setItem(
+        "ccislsg_feedback_statuses",
+        JSON.stringify(map)
+      );
+    } catch {
+      // ignore
+    }
+  }
+
+  React.useEffect(() => {
+    const loadStudentConcerns = async () => {
+      try {
+        const raw = window.localStorage.getItem("ccislsg_student_concerns");
+        const parsed = raw ? (JSON.parse(raw) as FeedbackEntry[]) : [];
+        let apiEntries: FeedbackEntry[] = [];
+        try {
+          const apiConcerns = await getStudentConcernsApi();
+          apiEntries = apiConcerns.map((c) => ({
+            id: c.id,
+            isAnonymous: c.is_anonymous,
+            studentName: c.is_anonymous
+              ? "Anonymous Student"
+              : c.sender_name || "CCIS Student",
+            studentId: c.is_anonymous ? "" : c.student_no || "",
+            block: c.is_anonymous ? "" : c.program || "",
+            category: c.category,
+            subject: c.title,
+            message: c.message,
+            timestamp: new Date(c.created_at).toLocaleDateString(),
+            status: "Pending Review",
+          }));
+        } catch {
+          // ignore if offline
+        }
+        const statusRaw = window.localStorage.getItem(
+          "ccislsg_feedback_statuses"
+        );
+        const statusMap = statusRaw
+          ? (JSON.parse(statusRaw) as Record<string, FeedbackEntry["status"]>)
+          : {};
+        const seen = new Set<string>();
+        const combined = [
+          ...apiEntries,
+          ...(Array.isArray(parsed) ? parsed : []),
+          ...INITIAL_FEEDBACK,
+        ]
+          .filter((f) => {
+            if (seen.has(f.id)) return false;
+            seen.add(f.id);
+            return true;
+          })
+          .map((f) =>
+            statusMap[f.id] ? { ...f, status: statusMap[f.id] } : f
+          );
+        setFeedbackEntries(combined);
+      } catch {
+        // ignore
+      }
+    };
+    loadStudentConcerns();
+    window.addEventListener("ccislsg_concerns_updated", loadStudentConcerns);
+    window.addEventListener("storage", loadStudentConcerns);
+    return () => {
+      window.removeEventListener(
+        "ccislsg_concerns_updated",
+        loadStudentConcerns
+      );
+      window.removeEventListener("storage", loadStudentConcerns);
+    };
+  }, []);
   const [feedbackModalOpen, setFeedbackModalOpen] = React.useState(false);
   const [feedbackFilter, setFeedbackFilter] = React.useState<
     "All" | "Named" | "Anonymous"
   >("All");
 
-  const [events, setEvents] = React.useState<UpcomingEventItem[]>(INITIAL_EVENTS);
+  const [events, setEvents] = React.useState<UpcomingEventItem[]>(() => {
+    if (typeof window === "undefined") return INITIAL_EVENTS;
+    try {
+      const raw = window.localStorage.getItem("ccislsg_upcoming_events");
+      if (raw) {
+        const parsed = JSON.parse(raw) as UpcomingEventItem[];
+        if (Array.isArray(parsed)) return parsed;
+      }
+    } catch {
+      // ignore
+    }
+    return INITIAL_EVENTS;
+  });
+
+  React.useEffect(() => {
+    try {
+      window.localStorage.setItem(
+        "ccislsg_upcoming_events",
+        JSON.stringify(events)
+      );
+    } catch {
+      // ignore
+    }
+  }, [events]);
   const [eventsModalOpen, setEventsModalOpen] = React.useState(false);
   const [newEventTitle, setNewEventTitle] = React.useState("");
   const [newEventDate, setNewEventDate] = React.useState("2026-12-15");
@@ -1218,9 +1342,11 @@ export function AdminConsoleTab({ user }: AdminConsoleTabProps) {
                         <span className="text-xs font-bold text-ccis-ink">
                           {item.studentName}
                         </span>
-                        <span className="rounded bg-ccis-orange/10 px-1.5 py-0.5 font-mono text-[10px] font-semibold text-ccis-orange">
-                          {item.studentId} • {item.block}
-                        </span>
+                        {!item.isAnonymous && item.studentName && (
+                          <span className="rounded bg-ccis-orange/10 px-1.5 py-0.5 font-mono text-[10px] font-semibold text-ccis-orange">
+                            {item.studentName}
+                          </span>
+                        )}
                       </div>
                       <p className="text-[11px] text-ccis-espresso/60">
                         {item.category} • {item.timestamp}
@@ -1268,6 +1394,7 @@ export function AdminConsoleTab({ user }: AdminConsoleTabProps) {
                                   : f
                               )
                             );
+                            saveFeedbackStatus(item.id, "Acknowledged");
                             showToast(`Feedback ${item.id} marked as Acknowledged`);
                           }}
                           className="rounded-lg bg-ccis-orange/10 px-2.5 py-1 text-[11px] font-semibold text-ccis-orange hover:bg-ccis-orange/15"
@@ -1286,6 +1413,7 @@ export function AdminConsoleTab({ user }: AdminConsoleTabProps) {
                                   : f
                               )
                             );
+                            saveFeedbackStatus(item.id, "Resolved");
                             showToast(`Feedback ${item.id} marked as Resolved`);
                           }}
                           className="rounded-lg bg-emerald-600 px-2.5 py-1 text-[11px] font-semibold text-white hover:bg-emerald-700"

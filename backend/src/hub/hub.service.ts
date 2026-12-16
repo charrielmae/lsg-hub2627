@@ -2861,13 +2861,48 @@ export class HubService {
   async getMyConcerns(user: AuthenticatedUser) {
     if (this.supabaseService.isConfigured()) {
       const admin = this.supabaseService.getAdminClient();
-      const { data, error } = await admin
+      const isStaff = user.role !== 'STUDENT';
+      let query = admin
         .from('student_concerns')
         .select('*')
-        .eq('user_id', user.id)
         .order('created_at', { ascending: false });
+      if (!isStaff) {
+        query = query.eq('user_id', user.id);
+      }
+      const { data, error } = await query;
       if (error) throw new BadRequestException(error.message);
-      return data ?? [];
+      const rows = data ?? [];
+      if (!isStaff || rows.length === 0) return rows;
+
+      const userIds = Array.from(
+        new Set(rows.map((r: { user_id?: string }) => r.user_id).filter(Boolean)),
+      ) as string[];
+      const [usersRes, profilesRes] = await Promise.all([
+        admin.from('officers_table').select('id, full_name').in('id', userIds),
+        admin
+          .from('student_profiles')
+          .select('user_id, student_no')
+          .in('user_id', userIds),
+      ]);
+      const nameById = new Map(
+        (usersRes.data ?? []).map((u: { id: string; full_name: string }) => [
+          u.id,
+          u.full_name,
+        ]),
+      );
+      const noById = new Map(
+        (profilesRes.data ?? []).map(
+          (p: { user_id: string; student_no: string | null }) => [
+            p.user_id,
+            p.student_no,
+          ],
+        ),
+      );
+      return rows.map((r: Record<string, unknown> & { user_id: string; is_anonymous?: boolean }) => ({
+        ...r,
+        sender_name: r.is_anonymous ? null : nameById.get(r.user_id) ?? null,
+        student_no: r.is_anonymous ? null : noById.get(r.user_id) ?? null,
+      }));
     }
     return [];
   }

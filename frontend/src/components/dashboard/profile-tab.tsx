@@ -3,12 +3,19 @@
 import * as React from "react";
 import { QRCodeSVG } from "qrcode.react";
 import { PlusIcon } from "lucide-react";
-import {
-  Avatar,
-  AvatarBadge,
-  AvatarFallback,
-  AvatarImage,
-} from "@/components/ui/avatar";
+import { Avatar, AvatarBadge, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
+
+export const PrinterIcon = (props: React.SVGProps<SVGSVGElement>) => (
+  <svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 256 256" {...props}>
+    <path fill="currentColor" d="M214.67 72H200V40a8 8 0 0 0-8-8H64a8 8 0 0 0-8 8v32H41.33C27.36 72 16 82.77 16 96v80a8 8 0 0 0 8 8h32v32a8 8 0 0 0 8 8h128a8 8 0 0 0 8-8v-32h32a8 8 0 0 0 8-8V96c0-13.23-11.36-24-25.33-24M72 48h112v24H72Zm112 160H72v-48h112Zm40-40h-24v-16a8 8 0 0 0-8-8H64a8 8 0 0 0-8 8v16H32V96c0-4.41 4.19-8 9.33-8h173.34c5.14 0 9.33 3.59 9.33 8Zm-24-52a12 12 0 1 1-12-12a12 12 0 0 1 12 12"/>
+  </svg>
+);
+
+export const PillIcon = (props: React.SVGProps<SVGSVGElement>) => (
+  <svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 256 256" {...props}>
+    <path fill="currentColor" d="M216.42 39.6a53.26 53.26 0 0 0-75.32 0L39.6 141.09a53.26 53.26 0 0 0 75.32 75.31l101.51-101.49a53.31 53.31 0 0 0-.01-75.31M103.61 205.09a37.26 37.26 0 0 1-52.7-52.69L96 107.31L148.7 160Zm101.5-101.49L160 148.69L107.32 96l45.1-45.09a37.26 37.26 0 0 1 52.69 52.69m-15.43-21.26a8 8 0 0 1 0 11.32l-24 24a8 8 0 1 1-11.31-11.32l24-24a8 8 0 0 1 11.31 0"/>
+  </svg>
+);
 import {
   AtSign,
   Award,
@@ -362,6 +369,33 @@ export function ProfileTab({
     reader.readAsDataURL(file);
   }
 
+  const [adminServices, setAdminServices] = React.useState<
+    Array<{ id?: string; title: string; description: string; enabled?: boolean }>
+  >([]);
+
+  React.useEffect(() => {
+    const loadServices = () => {
+      try {
+        const raw = window.localStorage.getItem("ccislsg_benefits");
+        const parsed = raw ? JSON.parse(raw) : [];
+        setAdminServices(
+          Array.isArray(parsed)
+            ? parsed.filter((b: { enabled?: boolean }) => b.enabled !== false)
+            : []
+        );
+      } catch {
+        setAdminServices([]);
+      }
+    };
+    loadServices();
+    window.addEventListener("ccislsg_benefits_updated", loadServices);
+    window.addEventListener("storage", loadServices);
+    return () => {
+      window.removeEventListener("ccislsg_benefits_updated", loadServices);
+      window.removeEventListener("storage", loadServices);
+    };
+  }, []);
+
   const programCode = enrollment?.program ?? null;
   const programMeta = programCode ? PROGRAM_DETAILS[programCode] : null;
   const yearLevelDisplay = enrollment?.yearLevel
@@ -475,11 +509,10 @@ export function ProfileTab({
                 type="button"
                 title={theme.label}
                 onClick={() => setBannerIdx(idx)}
-                className={`h-4 w-4 rounded-full transition-transform hover:scale-110 ${theme.dotClass} ${
-                  bannerIdx === idx
-                    ? "ring-2 ring-white"
-                    : "ring-1 ring-white/50"
-                }`}
+                className={`h-4 w-4 rounded-full transition-transform hover:scale-110 ${theme.dotClass} ${bannerIdx === idx
+                  ? "ring-2 ring-white"
+                  : "ring-1 ring-white/50"
+                  }`}
               />
             ))}
           </div>
@@ -761,11 +794,10 @@ export function ProfileTab({
                       key={t.key}
                       type="button"
                       onClick={() => setSubTab(t.key)}
-                      className={`flex items-center gap-2 whitespace-nowrap border-b-2 px-1 py-4 font-headline text-xs transition-colors sm:text-sm ${
-                        active
-                          ? "border-ccis-orange font-semibold text-ccis-orange"
-                          : "border-transparent font-medium text-ccis-espresso/75 hover:text-ccis-ink"
-                      }`}
+                      className={`flex items-center gap-2 whitespace-nowrap border-b-2 px-1 py-4 font-headline text-xs transition-colors sm:text-sm ${active
+                        ? "border-ccis-orange font-semibold text-ccis-orange"
+                        : "border-transparent font-medium text-ccis-espresso/75 hover:text-ccis-ink"
+                        }`}
                     >
                       <Icon className="h-4 w-4" />
                       <span>{t.label}</span>
@@ -780,11 +812,10 @@ export function ProfileTab({
               <form onSubmit={handleSaveProfile} className="space-y-6 p-5 sm:p-7">
                 {(toast || error) && (
                   <div
-                    className={`flex items-center gap-2 rounded-lg border px-4 py-2.5 font-subtext text-xs ${
-                      error
-                        ? "border-red-500/40 bg-red-500/10 text-red-900"
-                        : "border-emerald-600/30 bg-emerald-500/10 text-emerald-950"
-                    }`}
+                    className={`flex items-center gap-2 rounded-lg border px-4 py-2.5 font-subtext text-xs ${error
+                      ? "border-red-500/40 bg-red-500/10 text-red-900"
+                      : "border-emerald-600/30 bg-emerald-500/10 text-emerald-950"
+                      }`}
                   >
                     {!error && <CheckCircle2 className="h-4 w-4 text-emerald-700" />}
                     <span>{error || toast}</span>
@@ -1070,11 +1101,10 @@ export function ProfileTab({
                             key={t}
                             type="button"
                             onClick={() => setFeedbackType(t)}
-                            className={`rounded-lg border px-3 py-2 font-headline text-xs font-semibold transition ${
-                              feedbackType === t
-                                ? "border-ccis-orange bg-ccis-orange text-white"
-                                : "border-ccis-ink/15 bg-ccis-paper text-ccis-ink hover:border-ccis-orange/50"
-                            }`}
+                            className={`rounded-lg border px-3 py-2 font-headline text-xs font-semibold transition ${feedbackType === t
+                              ? "border-ccis-orange bg-ccis-orange text-white"
+                              : "border-ccis-ink/15 bg-ccis-paper text-ccis-ink hover:border-ccis-orange/50"
+                              }`}
                           >
                             {t}
                           </button>
@@ -1213,48 +1243,28 @@ export function ProfileTab({
               <div className="space-y-6 p-5 sm:p-7">
                 {/* Quick Hub Services */}
                 <div className="grid grid-cols-1 gap-3 border-t border-ccis-ink/10 pt-4 sm:grid-cols-3">
-                  <div className="space-y-2 rounded-xl border border-ccis-ink/15 p-4">
-                    <Printer className="h-5 w-5 text-ccis-orange" />
-                    <h4 className="font-headline text-sm font-bold text-ccis-ink">
-                      Free Hub Printing
-                    </h4>
-                    <p className="font-subtext text-xs text-ccis-espresso/75">
-                      30 B&amp;W pages monthly
-                    </p>
-                    <Button
-                      type="button"
-                      variant="outline"
-                      size="sm"
-                      className="w-full"
-                      onClick={() =>
-                        triggerToast("Print queue #PRN-8942 generated!")
-                      }
+                  {adminServices.map((svc, idx) => (
+                    <div
+                      key={svc.id || `${svc.title}-${idx}`}
+                      className="space-y-2 rounded-xl border border-ccis-ink/15 p-4 transition-all hover:border-black hover:shadow-[0_14px_30px_-6px_rgba(0,0,0,0.65)]"
                     >
-                      Queue Print Job
-                    </Button>
-                  </div>
-                  <div className="space-y-2 rounded-xl border border-ccis-ink/15 p-4">
-                    <Plug className="h-5 w-5 text-amber-700" />
-                    <h4 className="font-headline text-sm font-bold text-ccis-ink">
-                      Hub Gear Borrowing
-                    </h4>
-                    <p className="font-subtext text-xs text-ccis-espresso/75">
-                      HDMI, Extension Cords &amp; Games
-                    </p>
-                    <Button
-                      type="button"
-                      variant="outline"
-                      size="sm"
-                      className="w-full"
-                      onClick={() =>
-                        triggerToast(
-                          "Present your Digital LSG Pass at Rm 102 to borrow gear!"
-                        )
-                      }
-                    >
-                      Reserve Gear
-                    </Button>
-                  </div>
+                      {svc.title.toLowerCase().includes("print") ? (
+                        <PrinterIcon className="h-5 w-5 text-ccis-orange" />
+                      ) : svc.title.toLowerCase().includes("med") ||
+                        svc.title.toLowerCase().includes("pill") ||
+                        svc.title.toLowerCase().includes("clinic") ? (
+                        <PillIcon className="h-5 w-5 text-emerald-700" />
+                      ) : (
+                        <Sparkles className="h-5 w-5 text-ccis-orange" />
+                      )}
+                      <h4 className="font-headline text-sm font-bold text-ccis-ink">
+                        {svc.title}
+                      </h4>
+                      <p className="font-subtext text-xs text-ccis-espresso/75">
+                        {svc.description}
+                      </p>
+                    </div>
+                  ))}
                 </div>
               </div>
             )}
